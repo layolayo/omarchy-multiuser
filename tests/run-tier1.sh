@@ -179,6 +179,11 @@ fi
 chmod 700 "$TMP_ROOT/home/alice"
 echo "  OK: verify --installed flags home directories looser than 0700"
 
+if grep -q 'chown ' "$REPO_DIR/bin/omarchy-user"; then
+  fail "omarchy-user should write inside user homes via runuser rather than root+chown"
+fi
+echo "  OK: omarchy-user performs all user-home writes via runuser (no root chown)"
+
 step "8. Test roll-out and verify --stock + byte-for-byte restoration"
 "$REPO_DIR/bin/omarchy-multiuser-rollout" --root "$TMP_ROOT"
 "$REPO_DIR/bin/omarchy-multiuser-verify" --root "$TMP_ROOT" --stock

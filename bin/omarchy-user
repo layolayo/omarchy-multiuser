@@ -129,8 +129,10 @@ pin_plugin_for_user() {
   local u=$1 home_dir=$2
   local shell_json="$home_dir/.config/omarchy/shell.json"
 
+  command -v runuser >/dev/null 2>&1 || return 0
+
   # Try live IPC first if the user has a running omarchy-shell session
-  if command -v omarchy-bar >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
+  if command -v omarchy-bar >/dev/null 2>&1; then
     runuser -u "$u" -- env \
       HOME="$home_dir" \
       USER="$u" \
@@ -139,24 +141,25 @@ pin_plugin_for_user() {
       omarchy-bar put layolayo.multiuser --section right >/dev/null 2>&1 || true
   fi
 
-  # Verify shell.json actually contains layolayo.multiuser (omarchy-bar may exit 0
-  # with a warning when omarchy-shell is not running); patch offline with jq if needed.
-  if [[ -f "$shell_json" ]] && ! grep -q '"layolayo\.multiuser"' "$shell_json" && command -v jq >/dev/null 2>&1; then
-    local tmp_json
-    tmp_json=$(mktemp "${shell_json}.XXXXXX")
-    if jq '
-      if ([.bar.layout[]?[]? | select(.id == "layolayo.multiuser")] | length) > 0 then
-        .
-      else
-        .bar.layout.right = ((.bar.layout.right // []) + [{"id": "layolayo.multiuser"}])
-      end
-    ' "$shell_json" > "$tmp_json"; then
-      chown "$u:$u" "$tmp_json"
+  # Offline fallback executed strictly as the target user (never as root inside $HOME)
+  if command -v jq >/dev/null 2>&1; then
+    runuser -u "$u" -- bash -e -c '
+      shell_json=$1
+      [[ -f "$shell_json" && ! -L "$shell_json" ]] || exit 0
+      grep -q "\"layolayo\\.multiuser\"" "$shell_json" && exit 0
+      tmp_json=$(mktemp "${shell_json}.XXXXXX")
+      trap "rm -f \"$tmp_json\"" EXIT
+      jq '\''
+        if ([.bar.layout[]?[]? | select(.id == "layolayo.multiuser")] | length) > 0 then
+          .
+        else
+          .bar.layout.right = ((.bar.layout.right // []) + [{"id": "layolayo.multiuser"}])
+        end
+      '\'' "$shell_json" > "$tmp_json"
       chmod 644 "$tmp_json"
       mv -f "$tmp_json" "$shell_json"
-    else
-      rm -f "$tmp_json"
-    fi
+      trap - EXIT
+    ' _ "$shell_json"
   fi
 }
 
@@ -260,12 +263,16 @@ cmd_sync_plugin() {
     home_dir=$(getent passwd "$u" | awk -F: '{print $6}')
     [[ -n "$home_dir" && -d "$home_dir" ]] || { echo "Skipping '$u': home directory missing" >&2; return 0; }
     dst_plugin="$home_dir/.config/omarchy/plugins/layolayo.multiuser"
-    if [[ ! -L "$dst_plugin" ]]; then
-      install -d -m 755 -o "$u" -g "$u" "$home_dir/.config/omarchy/plugins" "$dst_plugin" "$dst_plugin/i18n"
-      install -m 644 -o "$u" -g "$u" "$src_plugin/manifest.json" "$dst_plugin/manifest.json"
-      install -m 644 -o "$u" -g "$u" "$src_plugin/BarWidget.qml" "$dst_plugin/BarWidget.qml"
-      install -m 644 -o "$u" -g "$u" "$src_plugin/i18n/en.json" "$dst_plugin/i18n/en.json"
-    fi
+    # Perform all writes inside $HOME strictly as the target user (prevents symlink attacks)
+    runuser -u "$u" -- bash -e -c '
+      src=$1 dst=$2
+      if [[ ! -L "$dst" ]]; then
+        install -d -m 755 "$(dirname "$dst")" "$dst" "$dst/i18n"
+        install -m 644 "$src/manifest.json" "$dst/manifest.json"
+        install -m 644 "$src/BarWidget.qml" "$dst/BarWidget.qml"
+        install -m 644 "$src/i18n/en.json" "$dst/i18n/en.json"
+      fi
+    ' _ "$src_plugin" "$dst_plugin"
     pin_plugin_for_user "$u" "$home_dir"
     echo "Synced Switch User plugin for '$u'."
   }
