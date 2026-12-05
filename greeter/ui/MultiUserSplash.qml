@@ -346,6 +346,8 @@ PanelWindow {
         window.password.removeLast()
       } else if (action === "clear") {
         window.password.clear()
+      } else if (action === "append") {
+        window.password.append(event.text)
       }
     }
   }

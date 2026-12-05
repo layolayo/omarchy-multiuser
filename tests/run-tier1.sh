@@ -37,6 +37,9 @@ do
   echo "  OK: ${f#$REPO_DIR/}"
 done
 
+grep -q 'action === "append"' "$REPO_DIR/greeter/ui/MultiUserSplash.qml" || fail "MultiUserSplash.qml missing append key handler"
+echo "  OK: MultiUserSplash.qml handles password append action"
+
 step "2. Prepare mock Omarchy root at $TMP_ROOT"
 mkdir -p "$TMP_ROOT/etc/greetd" "$TMP_ROOT/home/matthew/.local/state/omarchy/done" "$TMP_ROOT/home/alice"
 chmod 700 "$TMP_ROOT/home/matthew" "$TMP_ROOT/home/alice"

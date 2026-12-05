@@ -200,3 +200,6 @@ EOF
 fi
 
 log "Roll-in complete. Run omarchy-multiuser-verify --installed${ROOT:+ --root $ROOT} to verify."
+if [[ -z "$ROOT" ]]; then
+  log "Note: greetd reads /etc/greetd/config.toml at startup — reboot (or run 'sudo systemctl restart greetd' from a TTY) to activate the multi-user greeter."
+fi

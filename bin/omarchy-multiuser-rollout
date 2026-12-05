@@ -136,3 +136,6 @@ if (( ${#human_users[@]} > 1 )); then
 fi
 
 log "Roll-out complete. Stock Omarchy login configuration restored."
+if [[ -z "$ROOT" ]]; then
+  log "Note: reboot (or run 'sudo systemctl restart greetd' from a TTY) for greetd to reload the restored stock config."
+fi

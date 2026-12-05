@@ -35,7 +35,8 @@ Verify:
 - The Omarchy logo, theme colours, user picker (`‹ matthew ›`), and password box render cleanly.
 - `Up`/`Down` (and `Left`/`Right` when the password field is empty) cycle between `matthew`, `alice`, and `guest`, clearing any partial password input.
 - Clicking `‹` and `›` cycles users cleanly.
-- `Tab` toggles password visibility; `Enter` shows the simulated progress bar.
+- `Tab` toggles password visibility; type several characters and verify dots (or plain text when revealed) appear in the password box, and `Backspace` removes them.
+- `Enter` shows the simulated progress bar.
 - `Escape` closes the preview immediately without affecting your session.
 
 ---
@@ -67,7 +68,8 @@ Verify:
    Confirm `testuser` has role `standard`, home mode `700`, and provisioning `pending`.
 
 ### Live login verification
-1. Log out of your current desktop session.
+1. **Reboot** (or switch to `Ctrl+Alt+F3` and run `sudo systemctl restart greetd`) so `greetd` loads the new `/etc/greetd/config.toml`.
+   - *Note on LUKS-encrypted installs:* The first Omarchy prompt at boot is the **LUKS disk unlock** (Plymouth). Once unlocked, the **multi-user login screen** appears to choose which user to sign in as.
 2. Confirm the multi-user greeter appears with both your primary user and `testuser`.
 3. Select `testuser` and sign in.
 4. Confirm:
