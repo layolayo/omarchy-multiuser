@@ -94,6 +94,30 @@ if [[ "$MODE" == "installed" ]]; then
   else
     fail "$GREETD_CONF still contains [initial_session]"
   fi
+
+  # Audit human home directory permissions (must be 700 for multi-user isolation)
+  local_passwd=""
+  if [[ -n "$ROOT" && -f "$ROOT/etc/passwd" ]]; then
+    local_passwd=$(cat "$ROOT/etc/passwd")
+  else
+    local_passwd=$(getent passwd)
+  fi
+  home_issues=0
+  while IFS=: read -r u _ uid _ _ homedir shell; do
+    if (( uid >= 1000 && uid < 60000 )) && [[ ! "$shell" =~ (nologin|false)$ && -n "$shell" ]]; then
+      target_home="${ROOT}${homedir}"
+      if [[ -d "$target_home" ]]; then
+        mode=$(stat -c '%a' "$target_home" 2>/dev/null || echo "")
+        if [[ "$mode" != "700" ]]; then
+          fail "home directory $target_home for '$u' has mode $mode (expected 700)"
+          home_issues=$((home_issues + 1))
+        fi
+      fi
+    fi
+  done <<< "$local_passwd"
+  if (( home_issues == 0 )); then
+    pass "all human home directories have 0700 isolation"
+  fi
 else
   echo "Verifying stock Omarchy state${ROOT:+ (root: $ROOT)}:"
 

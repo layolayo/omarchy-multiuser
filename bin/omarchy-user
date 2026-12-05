@@ -14,9 +14,10 @@ Usage: omarchy-user [--root <dir>] <command> [options]
 
 Commands:
   list                                       List eligible human accounts, roles, and provisioning state
-  add <user> [--admin|--standard]            Create a user with 0700 home and desktop groups
+  add <user> [--admin|--standard]            Create a user with 0700 home and headless provisioning
              [--no-password]                 (default role: --standard)
   role <user> <admin|standard>               Promote or demote a user (protects last admin)
+  sync-plugin [<user>|--all]                 Install & pin the Switch User bar plugin for existing user(s)
   remove <user> [--delete-home]              Remove a user (protects active user and last admin)
 
 Options:
@@ -144,24 +145,10 @@ cmd_add() {
     shift
   done
 
-  local groups=() candidate
-  for candidate in video input audio network; do
-    if group_exists "$candidate"; then
-      groups+=("$candidate")
-    fi
-  done
+  # Rely on systemd-logind uaccess ACLs for GPU/audio/input seat access rather
+  # than permanent video/audio/input group membership (input allows keylogging).
   if [[ "$role" == "admin" ]]; then
-    groups+=(wheel)
-  fi
-
-  local group_arg=""
-  if (( ${#groups[@]} > 0 )); then
-    local IFS=,
-    group_arg="${groups[*]}"
-  fi
-
-  if [[ -n "$group_arg" ]]; then
-    useradd -m -s /bin/bash -G "$group_arg" "$user"
+    useradd -m -s /bin/bash -G wheel "$user"
   else
     useradd -m -s /bin/bash "$user"
   fi
@@ -221,6 +208,57 @@ cmd_role() {
       die "invalid role '$target_role' (expected admin or standard)"
       ;;
   esac
+}
+
+cmd_sync_plugin() {
+  [[ -z "$ROOT" ]] || die "sync-plugin does not support --root"
+  require_root
+  local target=${1:-}
+  [[ -n "$target" ]] || die "usage: omarchy-user sync-plugin (<user> | --all)"
+
+  local src_plugin=""
+  if [[ -f /etc/skel/.config/omarchy/plugins/layolayo.multiuser/manifest.json ]]; then
+    src_plugin=/etc/skel/.config/omarchy/plugins/layolayo.multiuser
+  elif [[ -f /usr/share/omarchy-multiuser/plugin/layolayo.multiuser/manifest.json ]]; then
+    src_plugin=/usr/share/omarchy-multiuser/plugin/layolayo.multiuser
+  else
+    die "Switch User plugin source not found (run omarchy-multiuser-rollin first)"
+  fi
+
+  sync_one_user() {
+    local u=$1 home_dir dst_plugin
+    home_dir=$(getent passwd "$u" | awk -F: '{print $6}')
+    [[ -n "$home_dir" && -d "$home_dir" ]] || { echo "Skipping '$u': home directory missing" >&2; return 0; }
+    dst_plugin="$home_dir/.config/omarchy/plugins/layolayo.multiuser"
+    if [[ ! -L "$dst_plugin" ]]; then
+      install -d -m 755 -o "$u" -g "$u" "$home_dir/.config/omarchy/plugins" "$dst_plugin/i18n"
+      install -m 644 -o "$u" -g "$u" "$src_plugin/manifest.json" "$dst_plugin/manifest.json"
+      install -m 644 -o "$u" -g "$u" "$src_plugin/BarWidget.qml" "$dst_plugin/BarWidget.qml"
+      install -m 644 -o "$u" -g "$u" "$src_plugin/i18n/en.json" "$dst_plugin/i18n/en.json"
+    fi
+    if command -v omarchy-bar >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
+      runuser -u "$u" -- env \
+        HOME="$home_dir" \
+        USER="$u" \
+        LOGNAME="$u" \
+        OMARCHY_PATH=/usr/share/omarchy \
+        omarchy-bar put layolayo.multiuser --section right >/dev/null 2>&1 || true
+    fi
+    echo "Synced Switch User plugin for '$u'."
+  }
+
+  if [[ "$target" == "--all" ]]; then
+    local line u
+    while IFS= read -r line; do
+      [[ -z "$line" ]] && continue
+      u=${line%%:*}
+      sync_one_user "$u"
+    done < <(human_users)
+  else
+    validate_username "$target"
+    user_exists "$target" || die "no such user: $target"
+    sync_one_user "$target"
+  fi
 }
 
 cmd_remove() {
@@ -288,6 +326,7 @@ case "$cmd" in
   list) cmd_list "$@" ;;
   add) cmd_add "$@" ;;
   role) cmd_role "$@" ;;
+  sync-plugin) cmd_sync_plugin "$@" ;;
   remove) cmd_remove "$@" ;;
   *) die "unknown command: $cmd" ;;
 esac

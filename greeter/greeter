@@ -39,8 +39,8 @@ user_in_list() {
 }
 
 selected=""
-if [[ -r "$NEXT_USER_FILE" ]]; then
-  candidate=$(head -n 1 "$NEXT_USER_FILE" | tr -d '[:space:]')
+if [[ -r "$NEXT_USER_FILE" && ! -L "$NEXT_USER_FILE" ]]; then
+  candidate=$(head -c 64 "$NEXT_USER_FILE" | head -n 1 | tr -d '[:space:]')
   if [[ -n "$candidate" ]] && user_in_list "$candidate"; then
     selected="$candidate"
   fi
@@ -49,8 +49,8 @@ if [[ -r "$NEXT_USER_FILE" ]]; then
   fi
 fi
 
-if [[ -z "$selected" && -r "$LAST_USER_FILE" ]]; then
-  candidate=$(head -n 1 "$LAST_USER_FILE" | tr -d '[:space:]')
+if [[ -z "$selected" && -r "$LAST_USER_FILE" && ! -L "$LAST_USER_FILE" ]]; then
+  candidate=$(head -c 64 "$LAST_USER_FILE" | head -n 1 | tr -d '[:space:]')
   if [[ -n "$candidate" ]] && user_in_list "$candidate"; then
     selected="$candidate"
   fi
@@ -85,9 +85,13 @@ if [[ -x /usr/share/omarchy/default/splash/layouts && -r /etc/vconsole.conf ]]; 
   done < <(/usr/share/omarchy/default/splash/layouts /etc/vconsole.conf)
 fi
 
-export XDG_CACHE_HOME="${XDG_RUNTIME_DIR:-/tmp}/cache"
-export XDG_STATE_HOME="${XDG_RUNTIME_DIR:-/tmp}/state"
-export XDG_DATA_HOME="${XDG_RUNTIME_DIR:-/tmp}/data"
+runtime_base="${XDG_RUNTIME_DIR:-}"
+if [[ -z "$runtime_base" || ! -d "$runtime_base" ]]; then
+  runtime_base=$(mktemp -d)
+fi
+export XDG_CACHE_HOME="$runtime_base/cache"
+export XDG_STATE_HOME="$runtime_base/state"
+export XDG_DATA_HOME="$runtime_base/data"
 
 if [[ -e /run/omarchy-splash-hold/adopt ]]; then
   export AQ_SPLASH_ADOPT=1

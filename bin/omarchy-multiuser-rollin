@@ -12,6 +12,7 @@ ROOT=""
 DRY_RUN=0
 DEFAULT_USER=""
 TAKE_SNAPSHOT=0
+USERNAME_PATTERN='^[a-z_][a-z0-9_-]{0,31}$'
 
 usage() {
   cat <<'USAGE'
@@ -70,6 +71,7 @@ while (( $# )); do
       ;;
     --default-user)
       DEFAULT_USER=${2:?--default-user requires a username}
+      [[ "$DEFAULT_USER" =~ $USERNAME_PATTERN ]] || die "invalid --default-user: '$DEFAULT_USER'"
       shift 2
       ;;
     --snapshot)
@@ -204,16 +206,18 @@ safe_install 644 "$REPO_DIR/plugin/layolayo.multiuser/manifest.json" "$SKEL_PLUG
 safe_install 644 "$REPO_DIR/plugin/layolayo.multiuser/BarWidget.qml" "$SKEL_PLUGIN_DEST/BarWidget.qml"
 safe_install 644 "$REPO_DIR/plugin/layolayo.multiuser/i18n/en.json" "$SKEL_PLUGIN_DEST/i18n/en.json"
 
-# Step 6: Write multi-user /etc/greetd/config.toml
+# Step 6: Write multi-user /etc/greetd/config.toml atomically
 greeter_cmd="/usr/share/omarchy-multiuser/greeter/greeter"
 if [[ -n "$DEFAULT_USER" ]]; then
+  [[ "$DEFAULT_USER" =~ $USERNAME_PATTERN ]] || die "invalid default user: '$DEFAULT_USER'"
   greeter_cmd="$greeter_cmd $DEFAULT_USER"
 fi
 
 log "Writing multi-user $GREETD_CONF (default highlighted user: ${DEFAULT_USER:-<auto>})"
 run install -d -m 755 "$(dirname "$GREETD_CONF")"
 if (( DRY_RUN == 0 )); then
-  cat > "$GREETD_CONF" <<EOF
+  tmp_conf=$(mktemp "$(dirname "$GREETD_CONF")/.config.toml.XXXXXX")
+  cat > "$tmp_conf" <<EOF
 # Managed by omarchy-multiuser-rollin.
 # Run omarchy-multiuser-rollout to restore stock Omarchy login configuration.
 
@@ -228,7 +232,8 @@ service = "omarchy-login"
 command = "$greeter_cmd"
 user = "greeter"
 EOF
-  chmod 644 "$GREETD_CONF"
+  chmod 644 "$tmp_conf"
+  mv -f "$tmp_conf" "$GREETD_CONF"
   mkdir -p "$STATE_DIR"
   date -u +"%Y-%m-%dT%H:%M:%SZ" > "$STATE_DIR/installed"
   touch "$STATE_DIR/last-user"

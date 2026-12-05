@@ -14,7 +14,6 @@ polkit.addRule(function(action, subject) {
     "org.freedesktop.NetworkManager.settings.modify.own",
     "org.freedesktop.UPower.PowerProfiles.switch-profile",
     "org.freedesktop.login1.suspend",
-    "org.freedesktop.login1.suspend-multiple-sessions",
     "org.freedesktop.login1.hibernate"
   ];
 

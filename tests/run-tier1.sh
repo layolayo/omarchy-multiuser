@@ -156,6 +156,29 @@ grep -q 'greeter alice' "$TMP_ROOT/etc/greetd/config.toml" || fail "second roll-
 "$REPO_DIR/bin/omarchy-multiuser-verify" --root "$TMP_ROOT" --installed
 echo "  OK: second roll-in updated default user without clobbering original stock backup"
 
+step "7b. Security hardening regression checks"
+if "$REPO_DIR/bin/omarchy-multiuser-rollin" --root "$TMP_ROOT" --default-user 'bad"user' 2>/dev/null; then
+  fail "rollin accepted malformed --default-user with quotes"
+fi
+echo "  OK: rollin rejects malformed --default-user values"
+
+if grep -q 'for candidate in.*input' "$REPO_DIR/bin/omarchy-user"; then
+  fail "omarchy-user must not grant permanent input group membership"
+fi
+echo "  OK: omarchy-user does not grant permanent input group"
+
+if grep -q 'suspend-multiple-sessions' "$REPO_DIR/polkit/50-omarchy-multiuser.rules"; then
+  fail "Polkit rule must not allow standard users to suspend multiple sessions"
+fi
+echo "  OK: Polkit rule restricts suspend to single-session only"
+
+chmod 755 "$TMP_ROOT/home/alice"
+if "$REPO_DIR/bin/omarchy-multiuser-verify" --root "$TMP_ROOT" --installed >/dev/null 2>&1; then
+  fail "verify --installed did not flag loose 0755 home directory"
+fi
+chmod 700 "$TMP_ROOT/home/alice"
+echo "  OK: verify --installed flags home directories looser than 0700"
+
 step "8. Test roll-out and verify --stock + byte-for-byte restoration"
 "$REPO_DIR/bin/omarchy-multiuser-rollout" --root "$TMP_ROOT"
 "$REPO_DIR/bin/omarchy-multiuser-verify" --root "$TMP_ROOT" --stock
