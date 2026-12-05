@@ -88,7 +88,8 @@ for req in \
   "$REPO_DIR/bin/omarchy-multiuser-rollout" \
   "$REPO_DIR/bin/omarchy-multiuser-verify" \
   "$REPO_DIR/polkit/50-omarchy-multiuser.rules" \
-  "$REPO_DIR/systemd/omarchy-multiuser-provision.service"
+  "$REPO_DIR/systemd/omarchy-multiuser-provision.service" \
+  "$REPO_DIR/env/omarchy-multiuser-env.sh"
 do
   [[ -f "$req" ]] || die "missing required source file: $req"
 done
@@ -101,6 +102,8 @@ BIN_DEST="$ROOT/usr/local/bin"
 POLKIT_DEST="$ROOT/etc/polkit-1/rules.d/50-omarchy-multiuser.rules"
 SYSTEMD_USER_DIR="$ROOT/etc/systemd/user"
 SYSTEMD_WANTS_DIR="$SYSTEMD_USER_DIR/default.target.wants"
+UWSM_ENV_DEST="$ROOT/etc/xdg/uwsm/env.d/90-omarchy-multiuser"
+PROFILE_ENV_DEST="$ROOT/etc/profile.d/99-omarchy-multiuser.sh"
 
 # Determine default user if not explicitly provided
 if [[ -z "$DEFAULT_USER" && -f "$GREETD_CONF" ]]; then
@@ -169,6 +172,12 @@ log "Installing first-login provisioning user service"
 run install -d -m 755 "$SYSTEMD_USER_DIR" "$SYSTEMD_WANTS_DIR"
 run install -m 644 "$REPO_DIR/systemd/omarchy-multiuser-provision.service" "$SYSTEMD_USER_DIR/omarchy-multiuser-provision.service"
 run ln -sfn ../omarchy-multiuser-provision.service "$SYSTEMD_WANTS_DIR/omarchy-multiuser-provision.service"
+
+# Step 5b: Install OMARCHY_PATH readability guard for uwsm and login shells
+log "Installing OMARCHY_PATH fallback drop-ins ($UWSM_ENV_DEST, $PROFILE_ENV_DEST)"
+run install -d -m 755 "$(dirname "$UWSM_ENV_DEST")" "$(dirname "$PROFILE_ENV_DEST")"
+run install -m 644 "$REPO_DIR/env/omarchy-multiuser-env.sh" "$UWSM_ENV_DEST"
+run install -m 644 "$REPO_DIR/env/omarchy-multiuser-env.sh" "$PROFILE_ENV_DEST"
 
 # Step 6: Write multi-user /etc/greetd/config.toml
 greeter_cmd="/usr/share/omarchy-multiuser/greeter/greeter"

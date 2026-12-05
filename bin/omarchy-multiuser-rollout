@@ -77,6 +77,8 @@ BIN_DEST="$ROOT/usr/local/bin"
 POLKIT_DEST="$ROOT/etc/polkit-1/rules.d/50-omarchy-multiuser.rules"
 SYSTEMD_USER_UNIT="$ROOT/etc/systemd/user/omarchy-multiuser-provision.service"
 SYSTEMD_WANTS_LINK="$ROOT/etc/systemd/user/default.target.wants/omarchy-multiuser-provision.service"
+UWSM_ENV_DEST="$ROOT/etc/xdg/uwsm/env.d/90-omarchy-multiuser"
+PROFILE_ENV_DEST="$ROOT/etc/profile.d/99-omarchy-multiuser.sh"
 
 # Step 1: Restore stock /etc/greetd/config.toml
 if [[ -f "$BACKUP_DIR/greetd-config.toml.orig" ]]; then
@@ -108,6 +110,8 @@ fi
 log "Removing multi-user drop-ins and binaries"
 run rm -f "$SYSTEMD_WANTS_LINK"
 run rm -f "$SYSTEMD_USER_UNIT"
+run rm -f "$UWSM_ENV_DEST"
+run rm -f "$PROFILE_ENV_DEST"
 run rm -f "$POLKIT_DEST"
 run rm -f "$BIN_DEST/omarchy-user"
 run rm -f "$BIN_DEST/omarchy-multiuser-rollout"
