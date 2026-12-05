@@ -131,18 +131,17 @@ pin_plugin_for_user() {
 
   # Try live IPC first if the user has a running omarchy-shell session
   if command -v omarchy-bar >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
-    if runuser -u "$u" -- env \
+    runuser -u "$u" -- env \
       HOME="$home_dir" \
       USER="$u" \
       LOGNAME="$u" \
       OMARCHY_PATH=/usr/share/omarchy \
-      omarchy-bar put layolayo.multiuser --section right >/dev/null 2>&1; then
-      return 0
-    fi
+      omarchy-bar put layolayo.multiuser --section right >/dev/null 2>&1 || true
   fi
 
-  # Offline fallback: update shell.json directly with jq (idempotent)
-  if [[ -f "$shell_json" ]] && command -v jq >/dev/null 2>&1; then
+  # Verify shell.json actually contains layolayo.multiuser (omarchy-bar may exit 0
+  # with a warning when omarchy-shell is not running); patch offline with jq if needed.
+  if [[ -f "$shell_json" ]] && ! grep -q '"layolayo\.multiuser"' "$shell_json" && command -v jq >/dev/null 2>&1; then
     local tmp_json
     tmp_json=$(mktemp "${shell_json}.XXXXXX")
     if jq '
