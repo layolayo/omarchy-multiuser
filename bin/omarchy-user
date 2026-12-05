@@ -168,13 +168,23 @@ cmd_add() {
 
   chmod 700 "/home/$user"
 
+  if [[ -x /usr/share/omarchy/bin/omarchy-provision-user ]] && command -v runuser >/dev/null 2>&1; then
+    echo "Provisioning Omarchy environment for '$user'..."
+    runuser -u "$user" -- env \
+      HOME="/home/$user" \
+      USER="$user" \
+      LOGNAME="$user" \
+      OMARCHY_SETUP_CONTEXT=provision-owner \
+      /usr/share/omarchy/bin/omarchy-provision-user --first-install || \
+      echo "Warning: initial provisioning returned non-zero; first-login service will retry." >&2
+  fi
+
   if (( set_password )); then
     echo "Set password for '$user':"
     passwd "$user"
   fi
 
   echo "Created $role user '$user' with 0700 home directory (/home/$user)."
-  echo "Omarchy per-user provisioning will run automatically on first login."
 }
 
 cmd_role() {

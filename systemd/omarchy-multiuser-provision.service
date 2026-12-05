@@ -2,11 +2,12 @@
 Description=Omarchy Multi-User First-Login Provisioning
 ConditionPathExists=!/home/%u/.local/state/omarchy/done/finalize-user
 ConditionPathExists=/usr/share/omarchy/bin/omarchy-provision-user
-After=graphical-session-pre.target
+Before=graphical-session-pre.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/share/omarchy/bin/omarchy-provision-user
+Environment=OMARCHY_SETUP_CONTEXT=provision-owner
+ExecStart=/usr/share/omarchy/bin/omarchy-provision-user --first-install
 RemainAfterExit=yes
 
 [Install]
