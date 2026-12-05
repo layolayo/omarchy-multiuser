@@ -66,14 +66,12 @@ cd omarchy-multiuser
 # 3. Dry-run on the live host
 sudo ./bin/omarchy-multiuser-rollin --dry-run
 
-# 4. Roll in (backs up stock /etc/greetd/config.toml; takes a Snapper snapshot if available)
+# 4. Roll in (backs up stock /etc/greetd/config.toml, takes a Snapper snapshot if available,
+#    and syncs the Switch User bar widget to all existing users)
 sudo ./bin/omarchy-multiuser-rollin --snapshot
 
 # 5. Verify installation and 0700 home isolation
 omarchy-multiuser-verify --installed
-
-# 6. Install & pin the Switch User widget for existing user(s)
-sudo omarchy-user sync-plugin --all
 ```
 
 ### Option B — As an Arch Package (`PKGBUILD`)
@@ -83,10 +81,9 @@ git clone https://github.com/layolayo/omarchy-multiuser.git
 cd omarchy-multiuser/packaging
 makepkg -si
 
-# Enable multi-user login and verify
+# Enable multi-user login (also syncs the Switch User widget to existing users) and verify
 sudo omarchy-multiuser-rollin --snapshot
 omarchy-multiuser-verify --installed
-sudo omarchy-user sync-plugin --all
 ```
 
 ### Activating the Greeter
@@ -128,7 +125,7 @@ sudo omarchy-user remove alice --delete-home   # also removes /home/alice
 
 ## Removal & Rollback to Stock Omarchy
 
-Rolling back restores your original `/etc/greetd/config.toml` **byte-for-byte** (verified against its SHA-256 backup) and removes all installed drop-ins, binaries, Polkit rules, systemd units, and `/etc/skel` additions. User home directories are **never** deleted automatically.
+Rolling back restores your original `/etc/greetd/config.toml` **byte-for-byte** (verified against its SHA-256 backup), unpins and removes the Switch User bar plugin and shell env guard from existing users, and removes all installed drop-ins, binaries, Polkit rules, systemd units, and `/etc/skel` additions. User home directories and personal files are **never** deleted automatically.
 
 ```bash
 # 1. Optional: remove any secondary accounts you no longer want

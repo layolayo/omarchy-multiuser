@@ -107,7 +107,52 @@ else
   fi
 fi
 
-# Step 2: Remove installed drop-ins and files
+# Step 2: Unpin and remove Switch User plugin + bashrc guard from existing human users
+if [[ -z "$ROOT" ]] && command -v runuser >/dev/null 2>&1; then
+  log "Removing Switch User bar plugin and shell env guard from existing users"
+  while IFS=: read -r u _ uid _ _ home_dir shell; do
+    if (( uid >= 1000 && uid < 60000 )) && [[ ! "$shell" =~ (nologin|false)$ && -n "$shell" && -d "$home_dir" ]]; then
+      if (( DRY_RUN )); then
+        echo "[dry-run] clean layolayo.multiuser plugin and bashrc guard for '$u'"
+      else
+        runuser -u "$u" -- env HOME="$home_dir" USER="$u" LOGNAME="$u" OMARCHY_PATH=/usr/share/omarchy bash -c '
+          home_dir=$1
+          plugin_dir="$home_dir/.config/omarchy/plugins/layolayo.multiuser"
+          shell_json="$home_dir/.config/omarchy/shell.json"
+          bashrc="$home_dir/.bashrc"
+
+          if command -v omarchy-plugin >/dev/null 2>&1; then
+            omarchy-plugin disable layolayo.multiuser >/dev/null 2>&1 || true
+          fi
+
+          if [[ -f "$shell_json" && ! -L "$shell_json" ]] && grep -q "\"layolayo\\.multiuser\"" "$shell_json" && command -v jq >/dev/null 2>&1; then
+            tmp=$(mktemp "${shell_json}.XXXXXX")
+            if jq '\''.bar.layout |= with_entries(.value |= (if type == "array" then map(select(.id != "layolayo.multiuser")) else . end))'\'' "$shell_json" > "$tmp"; then
+              chmod 644 "$tmp"
+              mv -f "$tmp" "$shell_json"
+            else
+              rm -f "$tmp"
+            fi
+          fi
+
+          rm -rf "$plugin_dir"
+
+          if [[ -f "$bashrc" && ! -L "$bashrc" ]] && grep -q "99-omarchy-multiuser.sh" "$bashrc"; then
+            tmp=$(mktemp "${bashrc}.XXXXXX")
+            if grep -v "99-omarchy-multiuser.sh" "$bashrc" > "$tmp"; then
+              chmod 644 "$tmp"
+              mv -f "$tmp" "$bashrc"
+            else
+              rm -f "$tmp"
+            fi
+          fi
+        ' _ "$home_dir" || true
+      fi
+    fi
+  done < <(getent passwd)
+fi
+
+# Step 3: Remove installed drop-ins and files
 log "Removing multi-user drop-ins and binaries"
 run rm -f "$SYSTEMD_WANTS_LINK"
 run rm -f "$SYSTEMD_USER_UNIT"

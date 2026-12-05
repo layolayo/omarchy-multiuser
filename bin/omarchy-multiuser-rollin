@@ -247,6 +247,16 @@ EOF
   fi
 fi
 
+# Step 7: Sync Switch User bar plugin and shell env guard to all existing human users
+if [[ -z "$ROOT" ]]; then
+  log "Syncing Switch User bar plugin and shell env guard to existing users"
+  if (( DRY_RUN )); then
+    echo "[dry-run] $BIN_DEST/omarchy-user sync-plugin --all"
+  elif [[ -x "$BIN_DEST/omarchy-user" ]]; then
+    "$BIN_DEST/omarchy-user" sync-plugin --all || true
+  fi
+fi
+
 log "Roll-in complete. Run omarchy-multiuser-verify --installed${ROOT:+ --root $ROOT} to verify."
 if [[ -z "$ROOT" ]]; then
   log "Note: greetd reads /etc/greetd/config.toml at startup — reboot (or run 'sudo systemctl restart greetd' from a TTY) to activate the multi-user greeter."
