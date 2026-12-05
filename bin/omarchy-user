@@ -125,6 +125,42 @@ cmd_list() {
   done < <(human_users)
 }
 
+pin_plugin_for_user() {
+  local u=$1 home_dir=$2
+  local shell_json="$home_dir/.config/omarchy/shell.json"
+
+  # Try live IPC first if the user has a running omarchy-shell session
+  if command -v omarchy-bar >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
+    if runuser -u "$u" -- env \
+      HOME="$home_dir" \
+      USER="$u" \
+      LOGNAME="$u" \
+      OMARCHY_PATH=/usr/share/omarchy \
+      omarchy-bar put layolayo.multiuser --section right >/dev/null 2>&1; then
+      return 0
+    fi
+  fi
+
+  # Offline fallback: update shell.json directly with jq (idempotent)
+  if [[ -f "$shell_json" ]] && command -v jq >/dev/null 2>&1; then
+    local tmp_json
+    tmp_json=$(mktemp "${shell_json}.XXXXXX")
+    if jq '
+      if ([.bar.layout[]?[]? | select(.id == "layolayo.multiuser")] | length) > 0 then
+        .
+      else
+        .bar.layout.right = ((.bar.layout.right // []) + [{"id": "layolayo.multiuser"}])
+      end
+    ' "$shell_json" > "$tmp_json"; then
+      chown "$u:$u" "$tmp_json"
+      chmod 644 "$tmp_json"
+      mv -f "$tmp_json" "$shell_json"
+    else
+      rm -f "$tmp_json"
+    fi
+  fi
+}
+
 cmd_add() {
   [[ -z "$ROOT" ]] || die "add does not support --root"
   require_root
@@ -166,13 +202,8 @@ cmd_add() {
       /usr/share/omarchy/bin/omarchy-provision-user --first-install || \
       echo "Warning: initial provisioning returned non-zero; first-login service will retry." >&2
 
-    if [[ -f "/home/$user/.config/omarchy/plugins/layolayo.multiuser/manifest.json" ]] && command -v omarchy-bar >/dev/null 2>&1; then
-      runuser -u "$user" -- env \
-        HOME="/home/$user" \
-        USER="$user" \
-        LOGNAME="$user" \
-        OMARCHY_PATH=/usr/share/omarchy \
-        omarchy-bar put layolayo.multiuser --section right >/dev/null 2>&1 || true
+    if [[ -f "/home/$user/.config/omarchy/plugins/layolayo.multiuser/manifest.json" ]]; then
+      pin_plugin_for_user "$user" "/home/$user"
     fi
   fi
 
@@ -231,19 +262,12 @@ cmd_sync_plugin() {
     [[ -n "$home_dir" && -d "$home_dir" ]] || { echo "Skipping '$u': home directory missing" >&2; return 0; }
     dst_plugin="$home_dir/.config/omarchy/plugins/layolayo.multiuser"
     if [[ ! -L "$dst_plugin" ]]; then
-      install -d -m 755 -o "$u" -g "$u" "$home_dir/.config/omarchy/plugins" "$dst_plugin/i18n"
+      install -d -m 755 -o "$u" -g "$u" "$home_dir/.config/omarchy/plugins" "$dst_plugin" "$dst_plugin/i18n"
       install -m 644 -o "$u" -g "$u" "$src_plugin/manifest.json" "$dst_plugin/manifest.json"
       install -m 644 -o "$u" -g "$u" "$src_plugin/BarWidget.qml" "$dst_plugin/BarWidget.qml"
       install -m 644 -o "$u" -g "$u" "$src_plugin/i18n/en.json" "$dst_plugin/i18n/en.json"
     fi
-    if command -v omarchy-bar >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
-      runuser -u "$u" -- env \
-        HOME="$home_dir" \
-        USER="$u" \
-        LOGNAME="$u" \
-        OMARCHY_PATH=/usr/share/omarchy \
-        omarchy-bar put layolayo.multiuser --section right >/dev/null 2>&1 || true
-    fi
+    pin_plugin_for_user "$u" "$home_dir"
     echo "Synced Switch User plugin for '$u'."
   }
 
