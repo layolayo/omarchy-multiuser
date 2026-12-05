@@ -150,6 +150,7 @@ run install -m 755 "$REPO_DIR/greeter/greeter" "$GREETER_DEST/greeter"
 run install -m 644 "$REPO_DIR/greeter/greeter.lua" "$GREETER_DEST/greeter.lua"
 run install -m 644 "$REPO_DIR/greeter/ui/greeter.qml" "$GREETER_DEST/ui/greeter.qml"
 run install -m 644 "$REPO_DIR/greeter/ui/MultiUserSplash.qml" "$GREETER_DEST/ui/MultiUserSplash.qml"
+run ln -sfn /usr/share/omarchy/default/splash/ui "$GREETER_DEST/ui/omarchysplash"
 
 # Step 3: Install CLI tools
 log "Installing CLI tools into $BIN_DEST"

@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
-import "/usr/share/omarchy/default/splash/ui" as OmarchySplash
+import "omarchysplash" as OmarchySplash
 
 // Multi-user adaptation of Omarchy's Splash.qml.
 // Preserves the exact visual hierarchy while adding a keyboard/mouse user

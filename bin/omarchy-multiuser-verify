@@ -60,6 +60,7 @@ if [[ "$MODE" == "installed" ]]; then
   [[ -f "$GREETER_DIR/greeter.lua" ]] && pass "greeter.lua present" || fail "missing $GREETER_DIR/greeter.lua"
   [[ -f "$GREETER_DIR/ui/greeter.qml" ]] && pass "greeter.qml present" || fail "missing $GREETER_DIR/ui/greeter.qml"
   [[ -f "$GREETER_DIR/ui/MultiUserSplash.qml" ]] && pass "MultiUserSplash.qml present" || fail "missing $GREETER_DIR/ui/MultiUserSplash.qml"
+  [[ -L "$GREETER_DIR/ui/omarchysplash" ]] && pass "omarchysplash UI symlink present" || fail "missing $GREETER_DIR/ui/omarchysplash"
   [[ -x "$BIN_DIR/omarchy-user" ]] && pass "omarchy-user installed" || fail "missing executable $BIN_DIR/omarchy-user"
   [[ -x "$BIN_DIR/omarchy-multiuser-rollout" ]] && pass "omarchy-multiuser-rollout installed" || fail "missing executable $BIN_DIR/omarchy-multiuser-rollout"
   [[ -f "$POLKIT_RULE" ]] && pass "Polkit rule installed" || fail "missing $POLKIT_RULE"

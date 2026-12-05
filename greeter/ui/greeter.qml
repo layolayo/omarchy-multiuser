@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Greetd
-import "/usr/share/omarchy/default/splash/ui" as OmarchySplash
+import "omarchysplash" as OmarchySplash
 
 // Multi-user login screen for Omarchy.
 // Reuses Omarchy's splash components (Logo, Lock, Eye, Keyboard, Password,
