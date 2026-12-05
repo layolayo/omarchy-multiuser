@@ -1,0 +1,26 @@
+// omarchy-multiuser Polkit rules.
+// Allows active local desktop users to manage everyday hardware controls
+// (NetworkManager, power profiles, suspend) without requiring wheel membership,
+// while leaving system administration and package management gated to wheel.
+
+polkit.addRule(function(action, subject) {
+  if (!subject.local || !subject.active) {
+    return polkit.Result.NOT_HANDLED;
+  }
+
+  var desktopActions = [
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.wifi.scan",
+    "org.freedesktop.NetworkManager.settings.modify.own",
+    "org.freedesktop.UPower.PowerProfiles.switch-profile",
+    "org.freedesktop.login1.suspend",
+    "org.freedesktop.login1.suspend-multiple-sessions",
+    "org.freedesktop.login1.hibernate"
+  ];
+
+  if (desktopActions.indexOf(action.id) >= 0) {
+    return polkit.Result.YES;
+  }
+
+  return polkit.Result.NOT_HANDLED;
+});

@@ -1,0 +1,130 @@
+#!/bin/bash
+# Tier 1 automated test suite for omarchy-multiuser.
+# Runs entirely in a disposable temporary directory with zero host impact.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+TMP_ROOT="$(mktemp -d /tmp/omarchy-multiuser-tier1.XXXXXX)"
+
+cleanup() {
+  rm -rf "$TMP_ROOT"
+}
+trap cleanup EXIT
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+step() {
+  echo ""
+  echo "=== $* ==="
+}
+
+step "1. Shell syntax checks (bash -n)"
+for f in \
+  "$REPO_DIR/greeter/greeter" \
+  "$REPO_DIR/bin/omarchy-user" \
+  "$REPO_DIR/bin/omarchy-multiuser-rollin" \
+  "$REPO_DIR/bin/omarchy-multiuser-rollout" \
+  "$REPO_DIR/bin/omarchy-multiuser-verify" \
+  "$REPO_DIR/tests/preview-greeter.sh" \
+  "$REPO_DIR/tests/run-tier1.sh"
+do
+  bash -n "$f" || fail "syntax error in $f"
+  echo "  OK: ${f#$REPO_DIR/}"
+done
+
+step "2. Prepare mock Omarchy root at $TMP_ROOT"
+mkdir -p "$TMP_ROOT/etc/greetd" "$TMP_ROOT/home/matthew/.local/state/omarchy/done" "$TMP_ROOT/home/alice"
+chmod 700 "$TMP_ROOT/home/matthew" "$TMP_ROOT/home/alice"
+touch "$TMP_ROOT/home/matthew/.local/state/omarchy/done/finalize-user"
+
+cat > "$TMP_ROOT/etc/passwd" <<'EOF'
+root:x:0:0:root:/root:/bin/bash
+nobody:x:65534:65534:Kernel Overflow User:/:/usr/bin/nologin
+greeter:x:970:970:greetd greeter user:/var/lib/greetd:/usr/bin/nologin
+matthew:x:1000:1000:Matthew:/home/matthew:/bin/bash
+alice:x:1001:1001:Alice:/home/alice:/bin/bash
+servicebot:x:1002:1002:Bot:/var/lib/bot:/usr/bin/false
+EOF
+
+cat > "$TMP_ROOT/etc/group" <<'EOF'
+root:x:0:root
+wheel:x:998:matthew
+video:x:986:matthew,alice
+EOF
+
+cat > "$TMP_ROOT/etc/greetd/config.toml" <<'EOF'
+# The login screen and autologin, written by omarchy-system-login: run it
+# again to change them rather than editing this file.
+
+[terminal]
+vt = 1
+text_mode = false
+
+[general]
+service = "omarchy-login"
+
+[default_session]
+command = "/usr/share/omarchy/default/splash/greeter matthew"
+user = "greeter"
+
+[initial_session]
+command = "/usr/share/omarchy/default/splash/login-session"
+user = "matthew"
+EOF
+
+cp "$TMP_ROOT/etc/greetd/config.toml" "$TMP_ROOT/stock-config.toml.expected"
+
+step "3. Test greeter user enumeration and last-user selection"
+users_out=$(OMARCHY_GREETER_PASSWD_FILE="$TMP_ROOT/etc/passwd" "$REPO_DIR/greeter/greeter" --list-users)
+expected_users=$'matthew\nalice'
+[[ "$users_out" == "$expected_users" ]] || fail "unexpected user list: '$users_out'"
+echo "  OK: filtered human accounts -> matthew, alice (excluded root, nobody, greeter, servicebot)"
+
+echo "alice" > "$TMP_ROOT/last-user"
+env_out=$(OMARCHY_GREETER_PASSWD_FILE="$TMP_ROOT/etc/passwd" \
+  OMARCHY_MULTIUSER_LAST_USER_FILE="$TMP_ROOT/last-user" \
+  "$REPO_DIR/greeter/greeter" --print-env)
+grep -q '^OMARCHY_GREETER_USERS=matthew:alice$' <<< "$env_out" || fail "bad OMARCHY_GREETER_USERS: $env_out"
+grep -q '^OMARCHY_GREETER_USER=alice$' <<< "$env_out" || fail "expected last-user alice: $env_out"
+echo "  OK: greeter exports OMARCHY_GREETER_USERS=matthew:alice and honours last-user=alice"
+
+step "4. Test omarchy-user list in mock root"
+list_out=$("$REPO_DIR/bin/omarchy-user" --root "$TMP_ROOT" list)
+echo "$list_out"
+grep -q 'matthew.*1000.*admin.*700.*yes' <<< "$list_out" || fail "unexpected matthew row"
+grep -q 'alice.*1001.*standard.*700.*pending' <<< "$list_out" || fail "unexpected alice row"
+echo "  OK: omarchy-user list accurately reports roles, home modes, and provisioning state"
+
+step "5. Test roll-in --dry-run makes zero changes"
+"$REPO_DIR/bin/omarchy-multiuser-rollin" --root "$TMP_ROOT" --dry-run >/dev/null
+cmp -s "$TMP_ROOT/etc/greetd/config.toml" "$TMP_ROOT/stock-config.toml.expected" || fail "dry-run modified config.toml"
+[[ ! -e "$TMP_ROOT/usr/share/omarchy-multiuser" ]] || fail "dry-run created greeter directory"
+echo "  OK: dry-run left target root completely untouched"
+
+step "6. Test roll-in and verify --installed"
+"$REPO_DIR/bin/omarchy-multiuser-rollin" --root "$TMP_ROOT"
+"$REPO_DIR/bin/omarchy-multiuser-verify" --root "$TMP_ROOT" --installed
+orig_sha=$(cat "$TMP_ROOT/var/lib/omarchy-multiuser/backup/greetd-config.toml.sha256")
+
+step "7. Test roll-in idempotency (second run preserves original stock backup)"
+"$REPO_DIR/bin/omarchy-multiuser-rollin" --root "$TMP_ROOT" --default-user alice
+second_sha=$(cat "$TMP_ROOT/var/lib/omarchy-multiuser/backup/greetd-config.toml.sha256")
+[[ "$orig_sha" == "$second_sha" ]] || fail "second roll-in overwrote stock backup checksum"
+grep -q 'greeter alice' "$TMP_ROOT/etc/greetd/config.toml" || fail "second roll-in did not apply --default-user alice"
+"$REPO_DIR/bin/omarchy-multiuser-verify" --root "$TMP_ROOT" --installed
+echo "  OK: second roll-in updated default user without clobbering original stock backup"
+
+step "8. Test roll-out and verify --stock + byte-for-byte restoration"
+"$REPO_DIR/bin/omarchy-multiuser-rollout" --root "$TMP_ROOT"
+"$REPO_DIR/bin/omarchy-multiuser-verify" --root "$TMP_ROOT" --stock
+cmp -s "$TMP_ROOT/etc/greetd/config.toml" "$TMP_ROOT/stock-config.toml.expected" || fail "restored config.toml does not match stock byte-for-byte"
+[[ ! -e "$TMP_ROOT/var/lib/omarchy-multiuser" ]] || fail "state directory was not cleaned up"
+echo "  OK: stock greetd config restored byte-for-byte and all drop-ins removed"
+
+echo ""
+echo "ALL TIER 1 TESTS PASSED."

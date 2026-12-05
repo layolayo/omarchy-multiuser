@@ -1,0 +1,81 @@
+#!/bin/bash
+# Multi-user login screen launcher for greetd.
+# Enumerates local human accounts, exports OMARCHY_GREETER_USERS and
+# OMARCHY_GREETER_USER, and starts Hyprland with the multi-user Quickshell UI.
+
+set -euo pipefail
+
+PASSWD_FILE="${OMARCHY_GREETER_PASSWD_FILE:-}"
+LAST_USER_FILE="${OMARCHY_MULTIUSER_LAST_USER_FILE:-/var/lib/omarchy-multiuser/last-user}"
+GREETER_DIR="${OMARCHY_MULTIUSER_GREETER_DIR:-/usr/share/omarchy-multiuser/greeter}"
+
+list_human_users() {
+  if [[ -n "$PASSWD_FILE" ]]; then
+    awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ && $7 != "" { print $1 }' "$PASSWD_FILE"
+  else
+    getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ && $7 != "" { print $1 }'
+  fi
+}
+
+if [[ "${1:-}" == "--list-users" ]]; then
+  list_human_users
+  exit 0
+fi
+
+mapfile -t users < <(list_human_users)
+
+if (( ${#users[@]} == 0 )); then
+  echo "omarchy-multiuser-greeter: no eligible human accounts found" >&2
+  exit 1
+fi
+
+user_in_list() {
+  local needle=$1 item
+  for item in "${users[@]}"; do
+    [[ "$item" == "$needle" ]] && return 0
+  done
+  return 1
+}
+
+selected="${1:-}"
+if [[ -z "$selected" || ! $(user_in_list "$selected" && echo yes || true) ]]; then
+  if [[ -r "$LAST_USER_FILE" ]]; then
+    candidate=$(head -n 1 "$LAST_USER_FILE" | tr -d '[:space:]')
+    if [[ -n "$candidate" ]] && user_in_list "$candidate"; then
+      selected="$candidate"
+    fi
+  fi
+fi
+
+if [[ -z "$selected" ]] || ! user_in_list "$selected"; then
+  selected="${users[0]}"
+fi
+
+IFS=':'
+export OMARCHY_GREETER_USERS="${users[*]}"
+unset IFS
+export OMARCHY_GREETER_USER="$selected"
+
+if [[ "${1:-}" == "--print-env" || "${2:-}" == "--print-env" ]]; then
+  printf 'OMARCHY_GREETER_USERS=%s\n' "$OMARCHY_GREETER_USERS"
+  printf 'OMARCHY_GREETER_USER=%s\n' "$OMARCHY_GREETER_USER"
+  exit 0
+fi
+
+if [[ -x /usr/share/omarchy/default/splash/layouts && -r /etc/vconsole.conf ]]; then
+  while IFS='=' read -r key value; do
+    case "$key" in
+      XKBLAYOUT | XKBVARIANT) export "OMARCHY_SPLASH_$key=$value" ;;
+    esac
+  done < <(/usr/share/omarchy/default/splash/layouts /etc/vconsole.conf)
+fi
+
+export XDG_CACHE_HOME="${XDG_RUNTIME_DIR:-/tmp}/cache"
+export XDG_STATE_HOME="${XDG_RUNTIME_DIR:-/tmp}/state"
+export XDG_DATA_HOME="${XDG_RUNTIME_DIR:-/tmp}/data"
+
+if [[ -e /run/omarchy-splash-hold/adopt ]]; then
+  export AQ_SPLASH_ADOPT=1
+fi
+
+exec systemd-cat --identifier=omarchy-multiuser-greeter Hyprland --config "$GREETER_DIR/greeter.lua"

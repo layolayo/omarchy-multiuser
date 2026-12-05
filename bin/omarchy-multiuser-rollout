@@ -1,0 +1,138 @@
+#!/bin/bash
+# omarchy-multiuser-rollout: Cleanly removes omarchy-multiuser modules and
+# restores stock Omarchy login configuration. Never deletes user home directories.
+
+set -euo pipefail
+
+ROOT=""
+DRY_RUN=0
+KEEP_BACKUP=0
+
+usage() {
+  cat <<'USAGE'
+Usage: omarchy-multiuser-rollout [options]
+
+Options:
+  --root <dir>     Roll back an alternate root directory (for testing)
+  --dry-run        Show what would be done without making changes
+  --keep-backup    Keep /var/lib/omarchy-multiuser/backup after rollback
+  -h, --help       Show this help
+USAGE
+}
+
+die() {
+  echo "omarchy-multiuser-rollout: $*" >&2
+  exit 1
+}
+
+log() {
+  if (( DRY_RUN )); then
+    echo "[dry-run] $*"
+  else
+    echo "[rollout] $*"
+  fi
+}
+
+run() {
+  if (( DRY_RUN )); then
+    echo "[dry-run] $*"
+  else
+    "$@"
+  fi
+}
+
+while (( $# )); do
+  case "$1" in
+    --root)
+      ROOT=${2:?--root requires a directory}
+      shift 2
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    --keep-backup)
+      KEEP_BACKUP=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown option: $1"
+      ;;
+  esac
+done
+
+if [[ -z "$ROOT" ]] && (( EUID != 0 )) && (( DRY_RUN == 0 )); then
+  die "run as root (with sudo), or pass --root <dir> / --dry-run"
+fi
+
+GREETD_CONF="$ROOT/etc/greetd/config.toml"
+STATE_DIR="$ROOT/var/lib/omarchy-multiuser"
+BACKUP_DIR="$STATE_DIR/backup"
+GREETER_DEST="$ROOT/usr/share/omarchy-multiuser"
+BIN_DEST="$ROOT/usr/local/bin"
+POLKIT_DEST="$ROOT/etc/polkit-1/rules.d/50-omarchy-multiuser.rules"
+SYSTEMD_USER_UNIT="$ROOT/etc/systemd/user/omarchy-multiuser-provision.service"
+SYSTEMD_WANTS_LINK="$ROOT/etc/systemd/user/default.target.wants/omarchy-multiuser-provision.service"
+
+# Step 1: Restore stock /etc/greetd/config.toml
+if [[ -f "$BACKUP_DIR/greetd-config.toml.orig" ]]; then
+  if [[ -f "$BACKUP_DIR/greetd-config.toml.sha256" ]] && (( DRY_RUN == 0 )); then
+    expected=$(cat "$BACKUP_DIR/greetd-config.toml.sha256")
+    actual=$(sha256sum "$BACKUP_DIR/greetd-config.toml.orig" | awk '{print $1}')
+    [[ "$expected" == "$actual" ]] || die "backup checksum mismatch for $BACKUP_DIR/greetd-config.toml.orig"
+  fi
+  log "Restoring stock $GREETD_CONF from backup"
+  run install -d -m 755 "$(dirname "$GREETD_CONF")"
+  run cp -p "$BACKUP_DIR/greetd-config.toml.orig" "$GREETD_CONF"
+elif [[ -f "$BACKUP_DIR/greetd-config.absent" ]]; then
+  log "Removing $GREETD_CONF (was absent before roll-in)"
+  run rm -f "$GREETD_CONF"
+else
+  log "No backup found at $BACKUP_DIR; attempting fallback via omarchy-system-login"
+  if command -v omarchy-system-login >/dev/null 2>&1; then
+    if [[ -n "$ROOT" ]]; then
+      run omarchy-system-login --root "$ROOT" --reset
+    else
+      run omarchy-system-login --reset
+    fi
+  else
+    die "no backup found and omarchy-system-login is unavailable"
+  fi
+fi
+
+# Step 2: Remove installed drop-ins and files
+log "Removing multi-user drop-ins and binaries"
+run rm -f "$SYSTEMD_WANTS_LINK"
+run rm -f "$SYSTEMD_USER_UNIT"
+run rm -f "$POLKIT_DEST"
+run rm -f "$BIN_DEST/omarchy-user"
+run rm -f "$BIN_DEST/omarchy-multiuser-rollout"
+run rm -f "$BIN_DEST/omarchy-multiuser-verify"
+run rm -rf "$GREETER_DEST"
+
+# Step 3: Clean up state directory
+if (( KEEP_BACKUP )); then
+  log "Keeping backup directory at $BACKUP_DIR (--keep-backup)"
+  run rm -f "$STATE_DIR/installed"
+else
+  log "Removing state directory $STATE_DIR"
+  run rm -rf "$STATE_DIR"
+fi
+
+# Step 4: Informational note about extra user accounts (never deleted automatically)
+if [[ -n "$ROOT" && -f "$ROOT/etc/passwd" ]]; then
+  mapfile -t human_users < <(awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ && $7 != "" { print $1 }' "$ROOT/etc/passwd")
+else
+  mapfile -t human_users < <(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ && $7 != "" { print $1 }')
+fi
+
+if (( ${#human_users[@]} > 1 )); then
+  log "Note: ${#human_users[@]} local human accounts remain intact (${human_users[*]})."
+  log "Home directories are never deleted by rollout; remove any test accounts manually with userdel."
+fi
+
+log "Roll-out complete. Stock Omarchy login configuration restored."

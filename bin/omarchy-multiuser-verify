@@ -1,0 +1,114 @@
+#!/bin/bash
+# omarchy-multiuser-verify: Verifies whether a target root is cleanly in
+# multi-user (--installed) or stock Omarchy (--stock) state.
+
+set -euo pipefail
+
+ROOT=""
+MODE=""
+
+usage() {
+  cat <<'USAGE'
+Usage: omarchy-multiuser-verify [--root <dir>] (--installed | --stock)
+USAGE
+}
+
+while (( $# )); do
+  case "$1" in
+    --root)
+      ROOT=${2:?--root requires a directory}
+      shift 2
+      ;;
+    --installed)
+      MODE="installed"
+      shift
+      ;;
+    --stock)
+      MODE="stock"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "omarchy-multiuser-verify: unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+[[ -n "$MODE" ]] || { usage >&2; exit 1; }
+
+failures=0
+pass() { echo "  PASS: $*"; }
+fail() { echo "  FAIL: $*" >&2; failures=$((failures + 1)); }
+
+GREETD_CONF="$ROOT/etc/greetd/config.toml"
+STATE_DIR="$ROOT/var/lib/omarchy-multiuser"
+GREETER_DIR="$ROOT/usr/share/omarchy-multiuser/greeter"
+BIN_DIR="$ROOT/usr/local/bin"
+POLKIT_RULE="$ROOT/etc/polkit-1/rules.d/50-omarchy-multiuser.rules"
+SYSTEMD_UNIT="$ROOT/etc/systemd/user/omarchy-multiuser-provision.service"
+SYSTEMD_LINK="$ROOT/etc/systemd/user/default.target.wants/omarchy-multiuser-provision.service"
+
+if [[ "$MODE" == "installed" ]]; then
+  echo "Verifying omarchy-multiuser installed state${ROOT:+ (root: $ROOT)}:"
+
+  [[ -x "$GREETER_DIR/greeter" ]] && pass "greeter launcher is executable" || fail "missing executable $GREETER_DIR/greeter"
+  [[ -f "$GREETER_DIR/greeter.lua" ]] && pass "greeter.lua present" || fail "missing $GREETER_DIR/greeter.lua"
+  [[ -f "$GREETER_DIR/ui/greeter.qml" ]] && pass "greeter.qml present" || fail "missing $GREETER_DIR/ui/greeter.qml"
+  [[ -f "$GREETER_DIR/ui/MultiUserSplash.qml" ]] && pass "MultiUserSplash.qml present" || fail "missing $GREETER_DIR/ui/MultiUserSplash.qml"
+  [[ -x "$BIN_DIR/omarchy-user" ]] && pass "omarchy-user installed" || fail "missing executable $BIN_DIR/omarchy-user"
+  [[ -x "$BIN_DIR/omarchy-multiuser-rollout" ]] && pass "omarchy-multiuser-rollout installed" || fail "missing executable $BIN_DIR/omarchy-multiuser-rollout"
+  [[ -f "$POLKIT_RULE" ]] && pass "Polkit rule installed" || fail "missing $POLKIT_RULE"
+  [[ -f "$SYSTEMD_UNIT" ]] && pass "first-login systemd user unit installed" || fail "missing $SYSTEMD_UNIT"
+  [[ -L "$SYSTEMD_LINK" ]] && pass "first-login systemd user unit enabled" || fail "missing enablement symlink $SYSTEMD_LINK"
+  [[ -f "$STATE_DIR/installed" ]] && pass "installed state marker present" || fail "missing $STATE_DIR/installed"
+
+  if [[ -f "$STATE_DIR/backup/greetd-config.toml.orig" || -f "$STATE_DIR/backup/greetd-config.absent" ]]; then
+    pass "stock greetd backup recorded"
+  else
+    fail "missing stock greetd backup under $STATE_DIR/backup"
+  fi
+
+  if [[ -f "$GREETD_CONF" ]] && grep -q '/usr/share/omarchy-multiuser/greeter/greeter' "$GREETD_CONF"; then
+    pass "greetd config points to multi-user greeter"
+  else
+    fail "$GREETD_CONF does not point to multi-user greeter"
+  fi
+
+  if [[ -f "$GREETD_CONF" ]] && ! grep -q '^\[initial_session\]' "$GREETD_CONF"; then
+    pass "autologin [initial_session] disabled for user picker"
+  else
+    fail "$GREETD_CONF still contains [initial_session]"
+  fi
+else
+  echo "Verifying stock Omarchy state${ROOT:+ (root: $ROOT)}:"
+
+  [[ ! -e "$GREETER_DIR" ]] && pass "multi-user greeter removed" || fail "leftover $GREETER_DIR"
+  [[ ! -e "$BIN_DIR/omarchy-user" ]] && pass "omarchy-user removed" || fail "leftover $BIN_DIR/omarchy-user"
+  [[ ! -e "$BIN_DIR/omarchy-multiuser-rollout" ]] && pass "omarchy-multiuser-rollout removed" || fail "leftover $BIN_DIR/omarchy-multiuser-rollout"
+  [[ ! -e "$POLKIT_RULE" ]] && pass "Polkit rule removed" || fail "leftover $POLKIT_RULE"
+  [[ ! -e "$SYSTEMD_UNIT" ]] && pass "first-login systemd user unit removed" || fail "leftover $SYSTEMD_UNIT"
+  [[ ! -L "$SYSTEMD_LINK" ]] && pass "first-login systemd enablement symlink removed" || fail "leftover $SYSTEMD_LINK"
+  [[ ! -e "$STATE_DIR/installed" ]] && pass "installed marker removed" || fail "leftover $STATE_DIR/installed"
+
+  if [[ -f "$GREETD_CONF" ]]; then
+    if grep -q '/usr/share/omarchy/default/splash/greeter' "$GREETD_CONF" && ! grep -q 'omarchy-multiuser' "$GREETD_CONF"; then
+      pass "greetd config points back to stock Omarchy greeter"
+    else
+      fail "$GREETD_CONF does not look like stock Omarchy config"
+    fi
+  else
+    pass "greetd config absent (matches pre-rollin state)"
+  fi
+fi
+
+if (( failures > 0 )); then
+  echo "Verification FAILED ($failures issue(s))." >&2
+  exit 1
+fi
+
+echo "Verification PASSED."

@@ -1,0 +1,273 @@
+#!/bin/bash
+# omarchy-user: Safe local user lifecycle handler for omarchy-multiuser.
+# Wraps standard Arch Linux / shadow tools (useradd, usermod, userdel, passwd)
+# with multi-user guardrails (0700 homes, last-admin protection, provisioning status).
+
+set -euo pipefail
+
+ROOT=""
+USERNAME_PATTERN='^[a-z_][a-z0-9_-]{0,31}$'
+
+usage() {
+  cat <<'USAGE'
+Usage: omarchy-user [--root <dir>] <command> [options]
+
+Commands:
+  list                                       List eligible human accounts, roles, and provisioning state
+  add <user> [--admin|--standard]            Create a user with 0700 home and desktop groups
+             [--no-password]                 (default role: --standard)
+  role <user> <admin|standard>               Promote or demote a user (protects last admin)
+  remove <user> [--delete-home]              Remove a user (protects active user and last admin)
+
+Options:
+  --root <dir>                               Operate in read-only/inspection mode against <dir> (for list)
+  -h, --help                                 Show this help
+USAGE
+}
+
+die() {
+  echo "omarchy-user: $*" >&2
+  exit 1
+}
+
+require_root() {
+  if (( EUID != 0 )); then
+    die "this command requires root privileges (run with sudo)"
+  fi
+}
+
+validate_username() {
+  local user=$1
+  [[ "$user" =~ $USERNAME_PATTERN ]] || die "invalid username: '$user'"
+  case "$user" in
+    root|greeter|nobody) die "reserved system account: '$user'" ;;
+  esac
+}
+
+passwd_entries() {
+  if [[ -n "$ROOT" ]]; then
+    cat "$ROOT/etc/passwd"
+  else
+    getent passwd
+  fi
+}
+
+group_members() {
+  local grp=$1
+  if [[ -n "$ROOT" ]]; then
+    awk -F: -v g="$grp" '$1 == g { print $4 }' "$ROOT/etc/group" 2>/dev/null || true
+  else
+    getent group "$grp" 2>/dev/null | awk -F: '{ print $4 }' || true
+  fi
+}
+
+group_exists() {
+  local grp=$1
+  if [[ -n "$ROOT" ]]; then
+    grep -q "^${grp}:" "$ROOT/etc/group" 2>/dev/null
+  else
+    getent group "$grp" >/dev/null 2>&1
+  fi
+}
+
+user_exists() {
+  local user=$1
+  passwd_entries | awk -F: -v u="$user" '$1 == u { found = 1 } END { exit !found }'
+}
+
+is_admin() {
+  local user=$1
+  local members
+  members=",$(group_members wheel),"
+  [[ "$members" == *",$user,"* ]]
+}
+
+human_users() {
+  passwd_entries | awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ && $7 != "" { print $1 ":" $3 ":" $6 }'
+}
+
+admin_count() {
+  local count=0 line user
+  while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    user=${line%%:*}
+    if is_admin "$user"; then
+      count=$((count + 1))
+    fi
+  done < <(human_users)
+  echo "$count"
+}
+
+cmd_list() {
+  printf '%-18s %-6s %-10s %-10s %s\n' "USER" "UID" "ROLE" "HOME_MODE" "PROVISIONED"
+  local line user uid home role mode provisioned home_path
+  while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    IFS=':' read -r user uid home <<< "$line"
+    if is_admin "$user"; then
+      role="admin"
+    else
+      role="standard"
+    fi
+    home_path="${ROOT}${home}"
+    if [[ -d "$home_path" ]]; then
+      mode=$(stat -c '%a' "$home_path" 2>/dev/null || echo "?")
+    else
+      mode="missing"
+    fi
+    if [[ -f "$home_path/.local/state/omarchy/done/finalize-user" ]]; then
+      provisioned="yes"
+    else
+      provisioned="pending"
+    fi
+    printf '%-18s %-6s %-10s %-10s %s\n' "$user" "$uid" "$role" "$mode" "$provisioned"
+  done < <(human_users)
+}
+
+cmd_add() {
+  [[ -z "$ROOT" ]] || die "add does not support --root"
+  require_root
+  local user=${1:-}
+  [[ -n "$user" ]] || die "add requires a username"
+  shift
+  validate_username "$user"
+  user_exists "$user" && die "user already exists: $user"
+
+  local role="standard" set_password=1
+  while (( $# )); do
+    case "$1" in
+      --admin) role="admin" ;;
+      --standard) role="standard" ;;
+      --no-password) set_password=0 ;;
+      *) die "unknown option for add: $1" ;;
+    esac
+    shift
+  done
+
+  local groups=() candidate
+  for candidate in video input audio network; do
+    if group_exists "$candidate"; then
+      groups+=("$candidate")
+    fi
+  done
+  if [[ "$role" == "admin" ]]; then
+    groups+=(wheel)
+  fi
+
+  local group_arg=""
+  if (( ${#groups[@]} > 0 )); then
+    local IFS=,
+    group_arg="${groups[*]}"
+  fi
+
+  if [[ -n "$group_arg" ]]; then
+    useradd -m -s /bin/bash -G "$group_arg" "$user"
+  else
+    useradd -m -s /bin/bash "$user"
+  fi
+
+  chmod 700 "/home/$user"
+
+  if (( set_password )); then
+    echo "Set password for '$user':"
+    passwd "$user"
+  fi
+
+  echo "Created $role user '$user' with 0700 home directory (/home/$user)."
+  echo "Omarchy per-user provisioning will run automatically on first login."
+}
+
+cmd_role() {
+  [[ -z "$ROOT" ]] || die "role does not support --root"
+  require_root
+  local user=${1:-} target_role=${2:-}
+  [[ -n "$user" && -n "$target_role" ]] || die "usage: omarchy-user role <user> <admin|standard>"
+  validate_username "$user"
+  user_exists "$user" || die "no such user: $user"
+
+  case "$target_role" in
+    admin)
+      usermod -aG wheel "$user"
+      echo "Granted admin (wheel) role to '$user'."
+      ;;
+    standard)
+      if is_admin "$user" && (( $(admin_count) <= 1 )); then
+        die "refusing to demote '$user': they are the last remaining admin"
+      fi
+      gpasswd -d "$user" wheel >/dev/null 2>&1 || true
+      echo "Set '$user' to standard user (removed from wheel)."
+      ;;
+    *)
+      die "invalid role '$target_role' (expected admin or standard)"
+      ;;
+  esac
+}
+
+cmd_remove() {
+  [[ -z "$ROOT" ]] || die "remove does not support --root"
+  require_root
+  local user=${1:-}
+  [[ -n "$user" ]] || die "remove requires a username"
+  shift
+  validate_username "$user"
+  user_exists "$user" || die "no such user: $user"
+
+  local delete_home=0
+  while (( $# )); do
+    case "$1" in
+      --delete-home) delete_home=1 ;;
+      *) die "unknown option for remove: $1" ;;
+    esac
+    shift
+  done
+
+  if [[ "${SUDO_USER:-}" == "$user" ]]; then
+    die "refusing to remove the currently active user '$user'"
+  fi
+
+  if is_admin "$user" && (( $(admin_count) <= 1 )); then
+    die "refusing to remove '$user': they are the last remaining admin"
+  fi
+
+  if command -v loginctl >/dev/null 2>&1; then
+    if loginctl list-users --no-legend 2>/dev/null | awk '{print $2}' | grep -qx "$user"; then
+      die "refusing to remove '$user': user currently has an active session (log them out first)"
+    fi
+  fi
+
+  if (( delete_home )); then
+    userdel -r "$user"
+    echo "Removed user '$user' and their home directory."
+  else
+    userdel "$user"
+    echo "Removed user '$user' (home directory preserved at /home/$user)."
+  fi
+}
+
+while (( $# )); do
+  case "$1" in
+    --root)
+      ROOT=${2:?--root requires a directory}
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+cmd=${1:-}
+[[ -n "$cmd" ]] || { usage >&2; exit 1; }
+shift
+
+case "$cmd" in
+  list) cmd_list "$@" ;;
+  add) cmd_add "$@" ;;
+  role) cmd_role "$@" ;;
+  remove) cmd_remove "$@" ;;
+  *) die "unknown command: $cmd" ;;
+esac
