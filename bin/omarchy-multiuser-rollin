@@ -100,6 +100,7 @@ for req in \
   "$REPO_DIR/greeter/ui/MultiUserSplash.qml" \
   "$REPO_DIR/bin/omarchy-user" \
   "$REPO_DIR/bin/omarchy-update-guard" \
+  "$REPO_DIR/bin/omarchy-cli-guard" \
   "$REPO_DIR/bin/omarchy-multiuser-rollout" \
   "$REPO_DIR/bin/omarchy-multiuser-verify" \
   "$REPO_DIR/polkit/50-omarchy-multiuser.rules" \
@@ -179,6 +180,7 @@ log "Installing CLI tools into $BIN_DEST"
 run install -d -m 755 "$BIN_DEST"
 run install -m 755 "$REPO_DIR/bin/omarchy-user" "$BIN_DEST/omarchy-user"
 run install -m 755 "$REPO_DIR/bin/omarchy-update-guard" "$BIN_DEST/omarchy-update"
+run install -m 755 "$REPO_DIR/bin/omarchy-cli-guard" "$BIN_DEST/omarchy"
 run install -m 755 "$REPO_DIR/bin/omarchy-multiuser-rollout" "$BIN_DEST/omarchy-multiuser-rollout"
 run install -m 755 "$REPO_DIR/bin/omarchy-multiuser-verify" "$BIN_DEST/omarchy-multiuser-verify"
 

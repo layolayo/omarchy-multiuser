@@ -28,6 +28,7 @@ for f in \
   "$REPO_DIR/greeter/greeter" \
   "$REPO_DIR/bin/omarchy-user" \
   "$REPO_DIR/bin/omarchy-update-guard" \
+  "$REPO_DIR/bin/omarchy-cli-guard" \
   "$REPO_DIR/bin/omarchy-multiuser-rollin" \
   "$REPO_DIR/bin/omarchy-multiuser-rollout" \
   "$REPO_DIR/bin/omarchy-multiuser-verify" \

@@ -37,6 +37,7 @@ package() {
   install -d -m 755 "$pkgdir/usr/share/omarchy-multiuser/env"
   install -m 755 bin/omarchy-user "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-user"
   install -m 755 bin/omarchy-update-guard "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-update-guard"
+  install -m 755 bin/omarchy-cli-guard "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-cli-guard"
   install -m 755 bin/omarchy-multiuser-rollin "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-multiuser-rollin"
   install -m 755 bin/omarchy-multiuser-rollout "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-multiuser-rollout"
   install -m 755 bin/omarchy-multiuser-verify "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-multiuser-verify"

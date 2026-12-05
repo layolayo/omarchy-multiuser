@@ -1,0 +1,15 @@
+#!/bin/bash
+# Non-admin guard wrapper for the `omarchy` CLI.
+# Installed to /usr/local/bin/omarchy by omarchy-multiuser-rollin.
+# Intercepts `omarchy update` so it goes through /usr/local/bin/omarchy-update
+# instead of /usr/bin/omarchy bypassing it to /usr/bin/omarchy-update directly.
+
+set -euo pipefail
+
+if [[ "${1:-}" == "update" && -x /usr/local/bin/omarchy-update ]]; then
+  shift
+  exec /usr/local/bin/omarchy-update "$@"
+fi
+
+REAL_OMARCHY="${OMARCHY_REAL_CLI_BIN:-/usr/bin/omarchy}"
+exec "$REAL_OMARCHY" "$@"
