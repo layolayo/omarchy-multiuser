@@ -13,6 +13,7 @@ Nothing in `/usr/share/omarchy` is edited. All additions live in their own paths
 | Multi-user greeter | `/usr/share/omarchy-multiuser/greeter/` | `greetd` launcher, Hyprland config, and Quickshell user-picker UI reusing Omarchy's splash assets with last-user persistence |
 | User handler CLI | `/usr/local/bin/omarchy-user` | Create, provision headlessly, list, configure roles (`admin` / `standard`), and safely remove local accounts |
 | Non-admin update guard | `/usr/local/bin/omarchy-update` | Passes admins (`wheel`) through to stock `omarchy-update`; blocks standard users with a clear message |
+| Switch User bar plugin | `plugin/layolayo.multiuser/` (`/etc/skel/.config/omarchy/plugins/`) | Omarchy shell bar widget + popup showing active user, role, and one-click Switch User / Lock Screen |
 | First-login fallback hook | `/etc/systemd/user/omarchy-multiuser-provision.service` | Runs `omarchy-provision-user --first-install` before Hyprland for any manually created accounts |
 | `OMARCHY_PATH` fallback | `/etc/xdg/uwsm/env.d/90-omarchy-multiuser`, `/etc/profile.d/99-omarchy-multiuser.sh` | Falls back to `/usr/share/omarchy` when another user's `omarchy dev link` path is unreadable |
 | Polkit rules | `/etc/polkit-1/rules.d/50-omarchy-multiuser.rules` | Lets standard desktop users manage everyday hardware (network, power) while keeping system administration gated to `wheel` |

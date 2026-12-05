@@ -1,0 +1,13 @@
+{
+  "tooltip": "Signed in as %1 — click to switch user",
+  "title": "Active Account",
+  "role.admin": "Administrator",
+  "role.standard": "Standard user",
+  "accounts.other": {
+    "one": "%1 other account available",
+    "other": "%1 other accounts available"
+  },
+  "accounts.none": "No other accounts configured",
+  "action.switchUser": "Switch User",
+  "action.lockScreen": "Lock Screen"
+}

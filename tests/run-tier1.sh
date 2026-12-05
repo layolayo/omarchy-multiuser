@@ -44,6 +44,11 @@ done
 grep -q 'action === "append"' "$REPO_DIR/greeter/ui/MultiUserSplash.qml" || fail "MultiUserSplash.qml missing append key handler"
 echo "  OK: MultiUserSplash.qml handles password append action"
 
+if command -v omarchy >/dev/null 2>&1; then
+  omarchy plugin validate "$REPO_DIR/plugin/layolayo.multiuser" || fail "plugin validation failed"
+  echo "  OK: layolayo.multiuser plugin passed omarchy plugin validate"
+fi
+
 step "2. Prepare mock Omarchy root at $TMP_ROOT"
 mkdir -p "$TMP_ROOT/etc/greetd" "$TMP_ROOT/home/matthew/.local/state/omarchy/done" "$TMP_ROOT/home/alice"
 chmod 700 "$TMP_ROOT/home/matthew" "$TMP_ROOT/home/alice"

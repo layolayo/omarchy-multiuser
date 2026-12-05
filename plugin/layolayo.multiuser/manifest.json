@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "layolayo.multiuser",
+  "name": "Switch User",
+  "version": "1.0.0",
+  "author": "layolayo",
+  "description": "Displays the active account and provides quick user switching and screen lock",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Switch User",
+    "description": "Shows the active user with a popup to switch users or lock the screen",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

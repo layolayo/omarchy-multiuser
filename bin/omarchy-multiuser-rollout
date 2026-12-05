@@ -79,6 +79,7 @@ SYSTEMD_USER_UNIT="$ROOT/etc/systemd/user/omarchy-multiuser-provision.service"
 SYSTEMD_WANTS_LINK="$ROOT/etc/systemd/user/default.target.wants/omarchy-multiuser-provision.service"
 UWSM_ENV_DEST="$ROOT/etc/xdg/uwsm/env.d/90-omarchy-multiuser"
 PROFILE_ENV_DEST="$ROOT/etc/profile.d/99-omarchy-multiuser.sh"
+SKEL_PLUGIN_DEST="$ROOT/etc/skel/.config/omarchy/plugins/layolayo.multiuser"
 
 # Step 1: Restore stock /etc/greetd/config.toml
 if [[ -f "$BACKUP_DIR/greetd-config.toml.orig" ]]; then
@@ -118,6 +119,7 @@ run rm -f "$BIN_DEST/omarchy-update"
 run rm -f "$BIN_DEST/omarchy-multiuser-rollout"
 run rm -f "$BIN_DEST/omarchy-multiuser-verify"
 run rm -rf "$GREETER_DEST"
+run rm -rf "$SKEL_PLUGIN_DEST"
 
 # Step 3: Clean up state directory
 if (( KEEP_BACKUP )); then

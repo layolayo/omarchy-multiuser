@@ -54,6 +54,7 @@ SYSTEMD_UNIT="$ROOT/etc/systemd/user/omarchy-multiuser-provision.service"
 SYSTEMD_LINK="$ROOT/etc/systemd/user/default.target.wants/omarchy-multiuser-provision.service"
 UWSM_ENV="$ROOT/etc/xdg/uwsm/env.d/90-omarchy-multiuser"
 PROFILE_ENV="$ROOT/etc/profile.d/99-omarchy-multiuser.sh"
+SKEL_PLUGIN="$ROOT/etc/skel/.config/omarchy/plugins/layolayo.multiuser"
 
 if [[ "$MODE" == "installed" ]]; then
   echo "Verifying omarchy-multiuser installed state${ROOT:+ (root: $ROOT)}:"
@@ -71,6 +72,7 @@ if [[ "$MODE" == "installed" ]]; then
   [[ -L "$SYSTEMD_LINK" ]] && pass "first-login systemd user unit enabled" || fail "missing enablement symlink $SYSTEMD_LINK"
   [[ -f "$UWSM_ENV" ]] && pass "uwsm OMARCHY_PATH fallback installed" || fail "missing $UWSM_ENV"
   [[ -f "$PROFILE_ENV" ]] && pass "profile.d OMARCHY_PATH fallback installed" || fail "missing $PROFILE_ENV"
+  [[ -f "$SKEL_PLUGIN/manifest.json" ]] && pass "Switch User bar plugin seeded in /etc/skel" || fail "missing $SKEL_PLUGIN/manifest.json"
   [[ -f "$STATE_DIR/installed" ]] && pass "installed state marker present" || fail "missing $STATE_DIR/installed"
   [[ -f "$STATE_DIR/last-user" ]] && pass "last-user state file present" || fail "missing $STATE_DIR/last-user"
 
@@ -103,6 +105,7 @@ else
   [[ ! -L "$SYSTEMD_LINK" ]] && pass "first-login systemd enablement symlink removed" || fail "leftover $SYSTEMD_LINK"
   [[ ! -e "$UWSM_ENV" ]] && pass "uwsm OMARCHY_PATH fallback removed" || fail "leftover $UWSM_ENV"
   [[ ! -e "$PROFILE_ENV" ]] && pass "profile.d OMARCHY_PATH fallback removed" || fail "leftover $PROFILE_ENV"
+  [[ ! -e "$SKEL_PLUGIN" ]] && pass "Switch User bar plugin removed from /etc/skel" || fail "leftover $SKEL_PLUGIN"
   [[ ! -e "$STATE_DIR/installed" ]] && pass "installed marker removed" || fail "leftover $STATE_DIR/installed"
 
   if [[ -f "$GREETD_CONF" ]]; then

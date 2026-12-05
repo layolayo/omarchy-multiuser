@@ -44,6 +44,12 @@ package() {
   install -m 644 systemd/omarchy-multiuser-provision.service "$pkgdir/usr/share/omarchy-multiuser/systemd/omarchy-multiuser-provision.service"
   install -m 644 env/omarchy-multiuser-env.sh "$pkgdir/usr/share/omarchy-multiuser/env/omarchy-multiuser-env.sh"
 
+  # Switch User bar plugin templates
+  install -d -m 755 "$pkgdir/usr/share/omarchy-multiuser/plugin/layolayo.multiuser/i18n"
+  install -m 644 plugin/layolayo.multiuser/manifest.json "$pkgdir/usr/share/omarchy-multiuser/plugin/layolayo.multiuser/manifest.json"
+  install -m 644 plugin/layolayo.multiuser/BarWidget.qml "$pkgdir/usr/share/omarchy-multiuser/plugin/layolayo.multiuser/BarWidget.qml"
+  install -m 644 plugin/layolayo.multiuser/i18n/en.json "$pkgdir/usr/share/omarchy-multiuser/plugin/layolayo.multiuser/i18n/en.json"
+
   # Convenience CLI symlinks in /usr/bin
   install -d -m 755 "$pkgdir/usr/bin"
   ln -sfn /usr/share/omarchy-multiuser/bin/omarchy-multiuser-rollin "$pkgdir/usr/bin/omarchy-multiuser-rollin"
