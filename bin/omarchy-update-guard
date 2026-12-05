@@ -50,4 +50,13 @@ if [[ -z "$REAL_UPDATE" ]]; then
   fi
 fi
 
+# Avoid /tmp/omarchy-update.log permission collisions between different admin accounts
+if [[ -e /tmp/omarchy-update.log && ! -w /tmp/omarchy-update.log ]]; then
+  if (( EUID == 0 )); then
+    rm -f /tmp/omarchy-update.log 2>/dev/null || true
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo rm -f /tmp/omarchy-update.log 2>/dev/null || true
+  fi
+fi
+
 exec "$REAL_UPDATE" "$@"

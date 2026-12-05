@@ -125,6 +125,34 @@ cmd_list() {
   done < <(human_users)
 }
 
+sync_bashrc_for_user() {
+  local u=$1 home_dir=$2
+  local bashrc="$home_dir/.bashrc"
+  command -v runuser >/dev/null 2>&1 || return 0
+  runuser -u "$u" -- bash -e -c '
+    bashrc=$1
+    [[ -f "$bashrc" && ! -L "$bashrc" ]] || exit 0
+    grep -q "99-omarchy-multiuser.sh" "$bashrc" && exit 0
+    tmp=$(mktemp "${bashrc}.XXXXXX")
+    trap "rm -f \"$tmp\"" EXIT
+    awk '\''
+      { print }
+      /env-bootstrap/ && !done {
+        print "[[ -r /etc/profile.d/99-omarchy-multiuser.sh ]] && source /etc/profile.d/99-omarchy-multiuser.sh"
+        done = 1
+      }
+      END {
+        if (!done) {
+          print "[[ -r /etc/profile.d/99-omarchy-multiuser.sh ]] && source /etc/profile.d/99-omarchy-multiuser.sh"
+        }
+      }
+    '\'' "$bashrc" > "$tmp"
+    chmod 644 "$tmp"
+    mv -f "$tmp" "$bashrc"
+    trap - EXIT
+  ' _ "$bashrc"
+}
+
 pin_plugin_for_user() {
   local u=$1 home_dir=$2
   local shell_json="$home_dir/.config/omarchy/shell.json"
@@ -207,6 +235,7 @@ cmd_add() {
     if [[ -f "/home/$user/.config/omarchy/plugins/layolayo.multiuser/manifest.json" ]]; then
       pin_plugin_for_user "$user" "/home/$user"
     fi
+    sync_bashrc_for_user "$user" "/home/$user"
   fi
 
   if (( set_password )); then
@@ -274,7 +303,8 @@ cmd_sync_plugin() {
       fi
     ' _ "$src_plugin" "$dst_plugin"
     pin_plugin_for_user "$u" "$home_dir"
-    echo "Synced Switch User plugin for '$u'."
+    sync_bashrc_for_user "$u" "$home_dir"
+    echo "Synced Switch User plugin and shell env guard for '$u'."
   }
 
   if [[ "$target" == "--all" ]]; then
