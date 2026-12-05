@@ -168,16 +168,26 @@ See [docs/TEST_PROCEDURE.md](docs/TEST_PROCEDURE.md) for the full 3-tier verific
 
 ---
 
-## Known Limitations
+## Known Limitations & Potential Solutions
 
 1. **Sequential user switching (no concurrent graphical desktops):**
-   - `greetd` manages a single graphical VT (VT1). Clicking **Switch User** cleanly ends the current Hyprland session (`uwsm stop`) and opens the greeter with the chosen user pre-selected.
-   - Keeping two live Wayland desktops open simultaneously on separate VTs is not supported by `greetd` and would require replacing `greetd` with a multi-VT display manager (such as SDDM or GDM) plus Bluetooth/audio session handoff.
+   - `greetd` intentionally manages a single graphical VT (VT1). Clicking **Switch User** cleanly ends the current Hyprland session (`uwsm stop`) and opens the greeter with the chosen user pre-selected.
+   - **Potential solution (trade-off):** Keeping multiple live Wayland desktops open simultaneously on separate VTs requires replacing `greetd` with a multi-VT display manager (such as SDDM or GDM) and managing GPU/PipeWire/Bluetooth session handoff across VTs. That diverges significantly from Omarchy's native boot splash and `greetd` pipeline, so sequential switching is preferred here for reliability and clean rollback.
 
 2. **Shared LUKS boot passphrase on encrypted installs:**
    - Whole-disk LUKS encryption unlocks the root volume before the greeter starts.
-   - **Workarounds:** LUKS2 supports multiple independent key slots (`cryptsetup luksAddKey`) so each user can have their own boot passphrase, or TPM2 auto-unlock (`systemd-cryptenroll --tpm2-device=auto`) so the machine boots straight to the multi-user greeter where each user signs in with their own password.
-   - Home isolation between accounts relies on Unix `0700` permissions (meaning `root` / `wheel` admins can still inspect other homes). Per-user home encryption (`systemd-homed` / `fscrypt`) is not currently integrated.
+   - **Potential solutions (standard Linux tools, no changes to `omarchy-multiuser` required):**
+     - **Per-user LUKS2 key slots:** LUKS2 supports up to 32 independent passphrases on the same encrypted volume, so each user can boot the machine with their own passphrase without sharing yours:
+       ```bash
+       # Find your LUKS partition (e.g. /dev/nvme0n1p2), then add a key slot:
+       sudo cryptsetup luksAddKey /dev/<luks-partition>
+       ```
+     - **TPM2 auto-unlock:** Enrol the machine's TPM2 chip so the disk unlocks automatically at boot and lands straight on the multi-user greeter, where each user authenticates with their own Linux password:
+       ```bash
+       sudo systemd-cryptenroll --tpm2-device=auto /dev/<luks-partition>
+       ```
+       *(Keep your recovery passphrase in a key slot as a fallback in case firmware/PCR values change.)*
+   - Home isolation between accounts relies on Unix `0700` permissions (meaning `root` / `wheel` admins can still inspect other homes). Per-user home encryption (`systemd-homed` / `fscrypt`) is not currently integrated because Omarchy assumes standard `/etc/passwd` + `/home/<user>` layouts.
 
 3. **Non-admin `omarchy-update` guard is a UX convenience:**
    - `/usr/local/bin/omarchy-update` intercepts `PATH` lookups to give standard users a clear message; real enforcement is handled by `sudo`/`wheel` and Polkit.
