@@ -174,9 +174,19 @@ cmd_add() {
       HOME="/home/$user" \
       USER="$user" \
       LOGNAME="$user" \
+      OMARCHY_PATH=/usr/share/omarchy \
       OMARCHY_SETUP_CONTEXT=provision-owner \
       /usr/share/omarchy/bin/omarchy-provision-user --first-install || \
       echo "Warning: initial provisioning returned non-zero; first-login service will retry." >&2
+
+    if [[ -f "/home/$user/.config/omarchy/plugins/layolayo.multiuser/manifest.json" ]] && command -v omarchy-bar >/dev/null 2>&1; then
+      runuser -u "$user" -- env \
+        HOME="/home/$user" \
+        USER="$user" \
+        LOGNAME="$user" \
+        OMARCHY_PATH=/usr/share/omarchy \
+        omarchy-bar put layolayo.multiuser --section right >/dev/null 2>&1 || true
+    fi
   fi
 
   if (( set_password )); then
