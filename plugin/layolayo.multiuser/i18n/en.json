@@ -3,10 +3,7 @@
   "title": "Active Account",
   "role.admin": "Administrator",
   "role.standard": "Standard user",
-  "accounts.other": {
-    "one": "%1 other account available",
-    "other": "%1 other accounts available"
-  },
+  "switchTo.heading": "Switch to",
   "accounts.none": "No other accounts configured",
   "action.switchUser": "Switch User",
   "action.lockScreen": "Lock Screen"

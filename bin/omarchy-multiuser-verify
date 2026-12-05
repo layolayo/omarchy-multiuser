@@ -75,6 +75,7 @@ if [[ "$MODE" == "installed" ]]; then
   [[ -f "$SKEL_PLUGIN/manifest.json" ]] && pass "Switch User bar plugin seeded in /etc/skel" || fail "missing $SKEL_PLUGIN/manifest.json"
   [[ -f "$STATE_DIR/installed" ]] && pass "installed state marker present" || fail "missing $STATE_DIR/installed"
   [[ -f "$STATE_DIR/last-user" ]] && pass "last-user state file present" || fail "missing $STATE_DIR/last-user"
+  [[ -f "$STATE_DIR/next-user" ]] && pass "next-user handoff file present" || fail "missing $STATE_DIR/next-user"
 
   if [[ -f "$STATE_DIR/backup/greetd-config.toml.orig" || -f "$STATE_DIR/backup/greetd-config.absent" ]]; then
     pass "stock greetd backup recorded"

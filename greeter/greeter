@@ -6,6 +6,7 @@
 set -euo pipefail
 
 PASSWD_FILE="${OMARCHY_GREETER_PASSWD_FILE:-}"
+NEXT_USER_FILE="${OMARCHY_MULTIUSER_NEXT_USER_FILE:-/var/lib/omarchy-multiuser/next-user}"
 LAST_USER_FILE="${OMARCHY_MULTIUSER_LAST_USER_FILE:-/var/lib/omarchy-multiuser/last-user}"
 GREETER_DIR="${OMARCHY_MULTIUSER_GREETER_DIR:-/usr/share/omarchy-multiuser/greeter}"
 
@@ -38,7 +39,17 @@ user_in_list() {
 }
 
 selected=""
-if [[ -r "$LAST_USER_FILE" ]]; then
+if [[ -r "$NEXT_USER_FILE" ]]; then
+  candidate=$(head -n 1 "$NEXT_USER_FILE" | tr -d '[:space:]')
+  if [[ -n "$candidate" ]] && user_in_list "$candidate"; then
+    selected="$candidate"
+  fi
+  if [[ -w "$NEXT_USER_FILE" ]]; then
+    : > "$NEXT_USER_FILE" 2>/dev/null || true
+  fi
+fi
+
+if [[ -z "$selected" && -r "$LAST_USER_FILE" ]]; then
   candidate=$(head -n 1 "$LAST_USER_FILE" | tr -d '[:space:]')
   if [[ -n "$candidate" ]] && user_in_list "$candidate"; then
     selected="$candidate"

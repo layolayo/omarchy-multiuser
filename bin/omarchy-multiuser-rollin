@@ -233,6 +233,8 @@ EOF
   date -u +"%Y-%m-%dT%H:%M:%SZ" > "$STATE_DIR/installed"
   touch "$STATE_DIR/last-user"
   chmod 644 "$STATE_DIR/last-user"
+  touch "$STATE_DIR/next-user"
+  chmod 666 "$STATE_DIR/next-user"
   if [[ -z "$ROOT" ]] && getent passwd greeter >/dev/null 2>&1; then
     chown greeter:greeter "$STATE_DIR/last-user"
   fi

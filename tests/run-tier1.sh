@@ -105,6 +105,15 @@ grep -q '^OMARCHY_GREETER_USERS=matthew:alice$' <<< "$env_out" || fail "bad OMAR
 grep -q '^OMARCHY_GREETER_USER=alice$' <<< "$env_out" || fail "expected last-user alice to beat default arg matthew: $env_out"
 echo "  OK: greeter exports OMARCHY_GREETER_USERS=matthew:alice and honours last-user=alice over fallback arg"
 
+echo "matthew" > "$TMP_ROOT/next-user"
+next_out=$(OMARCHY_GREETER_PASSWD_FILE="$TMP_ROOT/etc/passwd" \
+  OMARCHY_MULTIUSER_NEXT_USER_FILE="$TMP_ROOT/next-user" \
+  OMARCHY_MULTIUSER_LAST_USER_FILE="$TMP_ROOT/last-user" \
+  "$REPO_DIR/greeter/greeter" --print-env)
+grep -q '^OMARCHY_GREETER_USER=matthew$' <<< "$next_out" || fail "expected next-user matthew to beat last-user alice: $next_out"
+[[ ! -s "$TMP_ROOT/next-user" ]] || fail "expected next-user to be cleared after consumption"
+echo "  OK: next-user overrides last-user once and clears after read"
+
 step "3b. Test non-admin omarchy-update guard"
 cat > "$TMP_ROOT/mock-update" <<'EOF'
 #!/bin/bash
