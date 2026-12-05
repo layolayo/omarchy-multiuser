@@ -166,6 +166,25 @@ sudo systemctl restart greetd
 
 See [docs/TEST_PROCEDURE.md](docs/TEST_PROCEDURE.md) for the full 3-tier verification guide (Tier 1 isolated `--root` suite, Tier 2 windowed greeter preview, and Tier 3 live roll-in/roll-out checklist).
 
+---
+
+## Known Limitations
+
+1. **Sequential user switching (no concurrent graphical desktops):**
+   - `greetd` manages a single graphical VT (VT1). Clicking **Switch User** cleanly ends the current Hyprland session (`uwsm stop`) and opens the greeter with the chosen user pre-selected.
+   - Keeping two live Wayland desktops open simultaneously on separate VTs is not supported by `greetd` and would require replacing `greetd` with a multi-VT display manager (such as SDDM or GDM) plus Bluetooth/audio session handoff.
+
+2. **Shared LUKS boot passphrase on encrypted installs:**
+   - Whole-disk LUKS encryption unlocks the root volume before the greeter starts.
+   - **Workarounds:** LUKS2 supports multiple independent key slots (`cryptsetup luksAddKey`) so each user can have their own boot passphrase, or TPM2 auto-unlock (`systemd-cryptenroll --tpm2-device=auto`) so the machine boots straight to the multi-user greeter where each user signs in with their own password.
+   - Home isolation between accounts relies on Unix `0700` permissions (meaning `root` / `wheel` admins can still inspect other homes). Per-user home encryption (`systemd-homed` / `fscrypt`) is not currently integrated.
+
+3. **Non-admin `omarchy-update` guard is a UX convenience:**
+   - `/usr/local/bin/omarchy-update` intercepts `PATH` lookups to give standard users a clear message; real enforcement is handled by `sudo`/`wheel` and Polkit.
+
+4. **Upstream Omarchy splash QML dependency:**
+   - The multi-user greeter reuses `/usr/share/omarchy/default/splash/ui/` components directly so it always matches Omarchy's theme. After major Omarchy updates, run `./tests/preview-greeter.sh` to verify compatibility before logging out.
+
 ## Licence
 
 MIT
