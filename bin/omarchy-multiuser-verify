@@ -64,6 +64,7 @@ if [[ "$MODE" == "installed" ]]; then
   [[ -f "$GREETER_DIR/ui/MultiUserSplash.qml" ]] && pass "MultiUserSplash.qml present" || fail "missing $GREETER_DIR/ui/MultiUserSplash.qml"
   [[ -L "$GREETER_DIR/ui/omarchysplash" ]] && pass "omarchysplash UI symlink present" || fail "missing $GREETER_DIR/ui/omarchysplash"
   [[ -x "$BIN_DIR/omarchy-user" ]] && pass "omarchy-user installed" || fail "missing executable $BIN_DIR/omarchy-user"
+  [[ -x "$BIN_DIR/omarchy-update" ]] && pass "non-admin omarchy-update guard installed" || fail "missing executable $BIN_DIR/omarchy-update"
   [[ -x "$BIN_DIR/omarchy-multiuser-rollout" ]] && pass "omarchy-multiuser-rollout installed" || fail "missing executable $BIN_DIR/omarchy-multiuser-rollout"
   [[ -f "$POLKIT_RULE" ]] && pass "Polkit rule installed" || fail "missing $POLKIT_RULE"
   [[ -f "$SYSTEMD_UNIT" ]] && pass "first-login systemd user unit installed" || fail "missing $SYSTEMD_UNIT"
@@ -71,6 +72,7 @@ if [[ "$MODE" == "installed" ]]; then
   [[ -f "$UWSM_ENV" ]] && pass "uwsm OMARCHY_PATH fallback installed" || fail "missing $UWSM_ENV"
   [[ -f "$PROFILE_ENV" ]] && pass "profile.d OMARCHY_PATH fallback installed" || fail "missing $PROFILE_ENV"
   [[ -f "$STATE_DIR/installed" ]] && pass "installed state marker present" || fail "missing $STATE_DIR/installed"
+  [[ -f "$STATE_DIR/last-user" ]] && pass "last-user state file present" || fail "missing $STATE_DIR/last-user"
 
   if [[ -f "$STATE_DIR/backup/greetd-config.toml.orig" || -f "$STATE_DIR/backup/greetd-config.absent" ]]; then
     pass "stock greetd backup recorded"
@@ -94,6 +96,7 @@ else
 
   [[ ! -e "$GREETER_DIR" ]] && pass "multi-user greeter removed" || fail "leftover $GREETER_DIR"
   [[ ! -e "$BIN_DIR/omarchy-user" ]] && pass "omarchy-user removed" || fail "leftover $BIN_DIR/omarchy-user"
+  [[ ! -e "$BIN_DIR/omarchy-update" ]] && pass "non-admin omarchy-update guard removed" || fail "leftover $BIN_DIR/omarchy-update"
   [[ ! -e "$BIN_DIR/omarchy-multiuser-rollout" ]] && pass "omarchy-multiuser-rollout removed" || fail "leftover $BIN_DIR/omarchy-multiuser-rollout"
   [[ ! -e "$POLKIT_RULE" ]] && pass "Polkit rule removed" || fail "leftover $POLKIT_RULE"
   [[ ! -e "$SYSTEMD_UNIT" ]] && pass "first-login systemd user unit removed" || fail "leftover $SYSTEMD_UNIT"

@@ -1,0 +1,53 @@
+#!/bin/bash
+# Non-admin guard wrapper for omarchy-update.
+# Installed to /usr/local/bin/omarchy-update by omarchy-multiuser-rollin.
+# Admins (root or wheel group) pass straight through to the real omarchy-update;
+# standard users receive a clear message instead of mid-update sudo failures.
+
+set -euo pipefail
+
+is_admin_user() {
+  if (( EUID == 0 )); then
+    return 0
+  fi
+  local groups_str
+  if [[ -n "${OMARCHY_UPDATE_GUARD_FORCE_GROUPS:-}" ]]; then
+    groups_str=" $OMARCHY_UPDATE_GUARD_FORCE_GROUPS "
+  else
+    groups_str=" $(id -nG 2>/dev/null || true) "
+  fi
+  [[ "$groups_str" == *" wheel "* ]]
+}
+
+if [[ "${1:-}" == "--check-role" ]]; then
+  if is_admin_user; then
+    echo "admin"
+    exit 0
+  else
+    echo "standard"
+    exit 1
+  fi
+fi
+
+if ! is_admin_user; then
+  msg="System updates require an administrator account (wheel group). Ask an administrator to run omarchy-update."
+  echo "omarchy-update: $msg" >&2
+  if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v notify-send >/dev/null 2>&1; then
+    notify-send "Omarchy Updates" "$msg" 2>/dev/null || true
+  fi
+  exit 1
+fi
+
+REAL_UPDATE="${OMARCHY_REAL_UPDATE_BIN:-}"
+if [[ -z "$REAL_UPDATE" ]]; then
+  if [[ -x /usr/bin/omarchy-update ]]; then
+    REAL_UPDATE=/usr/bin/omarchy-update
+  elif [[ -x /usr/share/omarchy/bin/omarchy-update ]]; then
+    REAL_UPDATE=/usr/share/omarchy/bin/omarchy-update
+  else
+    echo "omarchy-update: underlying omarchy-update binary not found" >&2
+    exit 127
+  fi
+fi
+
+exec "$REAL_UPDATE" "$@"

@@ -37,13 +37,17 @@ user_in_list() {
   return 1
 }
 
-selected="${1:-}"
-if [[ -z "$selected" || ! $(user_in_list "$selected" && echo yes || true) ]]; then
-  if [[ -r "$LAST_USER_FILE" ]]; then
-    candidate=$(head -n 1 "$LAST_USER_FILE" | tr -d '[:space:]')
-    if [[ -n "$candidate" ]] && user_in_list "$candidate"; then
-      selected="$candidate"
-    fi
+selected=""
+if [[ -r "$LAST_USER_FILE" ]]; then
+  candidate=$(head -n 1 "$LAST_USER_FILE" | tr -d '[:space:]')
+  if [[ -n "$candidate" ]] && user_in_list "$candidate"; then
+    selected="$candidate"
+  fi
+fi
+
+if [[ -z "$selected" && -n "${1:-}" && "${1:-}" != --* ]]; then
+  if user_in_list "$1"; then
+    selected="$1"
   fi
 fi
 

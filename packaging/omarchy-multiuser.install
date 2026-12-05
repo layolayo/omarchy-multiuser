@@ -1,0 +1,16 @@
+post_install() {
+  cat <<'EOF'
+==> omarchy-multiuser installed.
+==> To enable multi-user login (backing up stock /etc/greetd/config.toml):
+      sudo omarchy-multiuser-rollin --snapshot
+      omarchy-multiuser-verify --installed
+==> Then reboot (or restart greetd from a TTY) to activate the multi-user greeter.
+EOF
+}
+
+pre_remove() {
+  if [[ -f /var/lib/omarchy-multiuser/installed ]] && command -v omarchy-multiuser-rollout >/dev/null 2>&1; then
+    echo "==> Rolling back omarchy-multiuser to stock Omarchy login configuration..."
+    omarchy-multiuser-rollout || true
+  fi
+}

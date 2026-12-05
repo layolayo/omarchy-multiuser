@@ -27,9 +27,13 @@ step "1. Shell syntax checks (bash -n)"
 for f in \
   "$REPO_DIR/greeter/greeter" \
   "$REPO_DIR/bin/omarchy-user" \
+  "$REPO_DIR/bin/omarchy-update-guard" \
   "$REPO_DIR/bin/omarchy-multiuser-rollin" \
   "$REPO_DIR/bin/omarchy-multiuser-rollout" \
   "$REPO_DIR/bin/omarchy-multiuser-verify" \
+  "$REPO_DIR/env/omarchy-multiuser-env.sh" \
+  "$REPO_DIR/packaging/PKGBUILD" \
+  "$REPO_DIR/packaging/omarchy-multiuser.install" \
   "$REPO_DIR/tests/preview-greeter.sh" \
   "$REPO_DIR/tests/run-tier1.sh"
 do
@@ -91,10 +95,26 @@ echo "  OK: filtered human accounts -> matthew, alice (excluded root, nobody, gr
 echo "alice" > "$TMP_ROOT/last-user"
 env_out=$(OMARCHY_GREETER_PASSWD_FILE="$TMP_ROOT/etc/passwd" \
   OMARCHY_MULTIUSER_LAST_USER_FILE="$TMP_ROOT/last-user" \
-  "$REPO_DIR/greeter/greeter" --print-env)
+  "$REPO_DIR/greeter/greeter" matthew --print-env)
 grep -q '^OMARCHY_GREETER_USERS=matthew:alice$' <<< "$env_out" || fail "bad OMARCHY_GREETER_USERS: $env_out"
-grep -q '^OMARCHY_GREETER_USER=alice$' <<< "$env_out" || fail "expected last-user alice: $env_out"
-echo "  OK: greeter exports OMARCHY_GREETER_USERS=matthew:alice and honours last-user=alice"
+grep -q '^OMARCHY_GREETER_USER=alice$' <<< "$env_out" || fail "expected last-user alice to beat default arg matthew: $env_out"
+echo "  OK: greeter exports OMARCHY_GREETER_USERS=matthew:alice and honours last-user=alice over fallback arg"
+
+step "3b. Test non-admin omarchy-update guard"
+cat > "$TMP_ROOT/mock-update" <<'EOF'
+#!/bin/bash
+echo "mock-update-ran:$*"
+EOF
+chmod +x "$TMP_ROOT/mock-update"
+
+admin_out=$(OMARCHY_UPDATE_GUARD_FORCE_GROUPS="wheel video" OMARCHY_REAL_UPDATE_BIN="$TMP_ROOT/mock-update" \
+  "$REPO_DIR/bin/omarchy-update-guard" --test-arg)
+[[ "$admin_out" == "mock-update-ran:--test-arg" ]] || fail "admin update passthrough failed: $admin_out"
+if OMARCHY_UPDATE_GUARD_FORCE_GROUPS="video audio" OMARCHY_REAL_UPDATE_BIN="$TMP_ROOT/mock-update" \
+  "$REPO_DIR/bin/omarchy-update-guard" 2>/dev/null; then
+  fail "standard user was unexpectedly allowed to run omarchy-update"
+fi
+echo "  OK: omarchy-update guard passes admins through and blocks standard users cleanly"
 
 step "4. Test omarchy-user list in mock root"
 list_out=$("$REPO_DIR/bin/omarchy-user" --root "$TMP_ROOT" list)

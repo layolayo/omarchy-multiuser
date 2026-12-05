@@ -118,6 +118,11 @@ ShellRoot {
     command: ["hyprctl", "eval", "hl.config({ cursor = { invisible = false } })"]
   }
 
+  Process {
+    id: saveLastUser
+    onExited: Greetd.launch(root.session, [], true)
+  }
+
   function refuse() {
     pending = ""
     password.failed = true
@@ -142,7 +147,9 @@ ShellRoot {
     }
 
     function onReadyToLaunch() {
-      Greetd.launch(root.session, [], true)
+      const lastUserFile = Quickshell.env("OMARCHY_MULTIUSER_LAST_USER_FILE") || "/var/lib/omarchy-multiuser/last-user"
+      saveLastUser.command = ["/bin/sh", "-c", "printf '%s\\n' \"$1\" > \"$2\" 2>/dev/null || true", "sh", root.user, lastUserFile]
+      saveLastUser.running = true
     }
 
     function onAuthFailure(message) {

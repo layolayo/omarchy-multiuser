@@ -1,0 +1,56 @@
+# Maintainer: Matthew <https://github.com/layolayo/omarchy-multiuser>
+pkgname=omarchy-multiuser-git
+pkgver=0.1.0.r0
+pkgrel=1
+pkgdesc="Opt-in, cleanly reversible multi-user modules for Omarchy"
+arch=('any')
+url="https://github.com/layolayo/omarchy-multiuser"
+license=('MIT')
+depends=('bash' 'greetd' 'hyprland' 'quickshell' 'polkit' 'shadow' 'systemd')
+makedepends=('git')
+provides=('omarchy-multiuser')
+conflicts=('omarchy-multiuser')
+install=omarchy-multiuser.install
+source=("omarchy-multiuser::git+https://github.com/layolayo/omarchy-multiuser.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$srcdir/omarchy-multiuser"
+  printf "0.1.0.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+package() {
+  cd "$srcdir/omarchy-multiuser"
+
+  # Multi-user greeter
+  install -d -m 755 "$pkgdir/usr/share/omarchy-multiuser/greeter/ui"
+  install -m 755 greeter/greeter "$pkgdir/usr/share/omarchy-multiuser/greeter/greeter"
+  install -m 644 greeter/greeter.lua "$pkgdir/usr/share/omarchy-multiuser/greeter/greeter.lua"
+  install -m 644 greeter/ui/greeter.qml "$pkgdir/usr/share/omarchy-multiuser/greeter/ui/greeter.qml"
+  install -m 644 greeter/ui/MultiUserSplash.qml "$pkgdir/usr/share/omarchy-multiuser/greeter/ui/MultiUserSplash.qml"
+  ln -sfn /usr/share/omarchy/default/splash/ui "$pkgdir/usr/share/omarchy-multiuser/greeter/ui/omarchysplash"
+
+  # Source templates for rollin/rollout
+  install -d -m 755 "$pkgdir/usr/share/omarchy-multiuser/bin"
+  install -d -m 755 "$pkgdir/usr/share/omarchy-multiuser/polkit"
+  install -d -m 755 "$pkgdir/usr/share/omarchy-multiuser/systemd"
+  install -d -m 755 "$pkgdir/usr/share/omarchy-multiuser/env"
+  install -m 755 bin/omarchy-user "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-user"
+  install -m 755 bin/omarchy-update-guard "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-update-guard"
+  install -m 755 bin/omarchy-multiuser-rollin "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-multiuser-rollin"
+  install -m 755 bin/omarchy-multiuser-rollout "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-multiuser-rollout"
+  install -m 755 bin/omarchy-multiuser-verify "$pkgdir/usr/share/omarchy-multiuser/bin/omarchy-multiuser-verify"
+  install -m 644 polkit/50-omarchy-multiuser.rules "$pkgdir/usr/share/omarchy-multiuser/polkit/50-omarchy-multiuser.rules"
+  install -m 644 systemd/omarchy-multiuser-provision.service "$pkgdir/usr/share/omarchy-multiuser/systemd/omarchy-multiuser-provision.service"
+  install -m 644 env/omarchy-multiuser-env.sh "$pkgdir/usr/share/omarchy-multiuser/env/omarchy-multiuser-env.sh"
+
+  # Convenience CLI symlinks in /usr/bin
+  install -d -m 755 "$pkgdir/usr/bin"
+  ln -sfn /usr/share/omarchy-multiuser/bin/omarchy-multiuser-rollin "$pkgdir/usr/bin/omarchy-multiuser-rollin"
+  ln -sfn /usr/share/omarchy-multiuser/bin/omarchy-multiuser-rollout "$pkgdir/usr/bin/omarchy-multiuser-rollout"
+  ln -sfn /usr/share/omarchy-multiuser/bin/omarchy-multiuser-verify "$pkgdir/usr/bin/omarchy-multiuser-verify"
+
+  # Documentation
+  install -Dm 644 README.md "$pkgdir/usr/share/doc/omarchy-multiuser/README.md"
+  install -Dm 644 docs/TEST_PROCEDURE.md "$pkgdir/usr/share/doc/omarchy-multiuser/TEST_PROCEDURE.md"
+}

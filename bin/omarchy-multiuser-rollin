@@ -4,7 +4,8 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 ROOT=""
@@ -46,6 +47,17 @@ run() {
   fi
 }
 
+safe_install() {
+  local mode=$1 src=$2 dst=$3
+  local real_src real_dst
+  real_src=$(readlink -f "$src")
+  real_dst=$(readlink -f "$dst" 2>/dev/null || true)
+  if [[ -n "$real_dst" && "$real_src" == "$real_dst" ]]; then
+    return 0
+  fi
+  run install -m "$mode" "$src" "$dst"
+}
+
 while (( $# )); do
   case "$1" in
     --root)
@@ -85,6 +97,7 @@ for req in \
   "$REPO_DIR/greeter/ui/greeter.qml" \
   "$REPO_DIR/greeter/ui/MultiUserSplash.qml" \
   "$REPO_DIR/bin/omarchy-user" \
+  "$REPO_DIR/bin/omarchy-update-guard" \
   "$REPO_DIR/bin/omarchy-multiuser-rollout" \
   "$REPO_DIR/bin/omarchy-multiuser-verify" \
   "$REPO_DIR/polkit/50-omarchy-multiuser.rules" \
@@ -149,16 +162,17 @@ fi
 # Step 2: Install multi-user greeter
 log "Installing multi-user greeter into $GREETER_DEST"
 run install -d -m 755 "$GREETER_DEST/ui"
-run install -m 755 "$REPO_DIR/greeter/greeter" "$GREETER_DEST/greeter"
-run install -m 644 "$REPO_DIR/greeter/greeter.lua" "$GREETER_DEST/greeter.lua"
-run install -m 644 "$REPO_DIR/greeter/ui/greeter.qml" "$GREETER_DEST/ui/greeter.qml"
-run install -m 644 "$REPO_DIR/greeter/ui/MultiUserSplash.qml" "$GREETER_DEST/ui/MultiUserSplash.qml"
+safe_install 755 "$REPO_DIR/greeter/greeter" "$GREETER_DEST/greeter"
+safe_install 644 "$REPO_DIR/greeter/greeter.lua" "$GREETER_DEST/greeter.lua"
+safe_install 644 "$REPO_DIR/greeter/ui/greeter.qml" "$GREETER_DEST/ui/greeter.qml"
+safe_install 644 "$REPO_DIR/greeter/ui/MultiUserSplash.qml" "$GREETER_DEST/ui/MultiUserSplash.qml"
 run ln -sfn /usr/share/omarchy/default/splash/ui "$GREETER_DEST/ui/omarchysplash"
 
 # Step 3: Install CLI tools
 log "Installing CLI tools into $BIN_DEST"
 run install -d -m 755 "$BIN_DEST"
 run install -m 755 "$REPO_DIR/bin/omarchy-user" "$BIN_DEST/omarchy-user"
+run install -m 755 "$REPO_DIR/bin/omarchy-update-guard" "$BIN_DEST/omarchy-update"
 run install -m 755 "$REPO_DIR/bin/omarchy-multiuser-rollout" "$BIN_DEST/omarchy-multiuser-rollout"
 run install -m 755 "$REPO_DIR/bin/omarchy-multiuser-verify" "$BIN_DEST/omarchy-multiuser-verify"
 
@@ -206,6 +220,11 @@ EOF
   chmod 644 "$GREETD_CONF"
   mkdir -p "$STATE_DIR"
   date -u +"%Y-%m-%dT%H:%M:%SZ" > "$STATE_DIR/installed"
+  touch "$STATE_DIR/last-user"
+  chmod 644 "$STATE_DIR/last-user"
+  if [[ -z "$ROOT" ]] && getent passwd greeter >/dev/null 2>&1; then
+    chown greeter:greeter "$STATE_DIR/last-user"
+  fi
 fi
 
 log "Roll-in complete. Run omarchy-multiuser-verify --installed${ROOT:+ --root $ROOT} to verify."
