@@ -7,6 +7,9 @@ set -euo pipefail
 ROOT=""
 DRY_RUN=0
 KEEP_BACKUP=0
+TARGET_USER=""
+NO_AUTOLOGIN=0
+USERNAME_PATTERN='^[a-z_][a-z0-9_-]{0,31}$'
 
 usage() {
   cat <<'USAGE'
@@ -14,6 +17,8 @@ Usage: omarchy-multiuser-rollout [options]
 
 Options:
   --root <dir>     Roll back an alternate root directory (for testing)
+  --user <user>    Single-user account to restore autologin for (default: primary human user)
+  --no-autologin   Do not force single-user autologin when restoring fallback config
   --dry-run        Show what would be done without making changes
   --keep-backup    Keep /var/lib/omarchy-multiuser/backup after rollback
   -h, --help       Show this help
@@ -46,6 +51,15 @@ while (( $# )); do
     --root)
       ROOT=${2:?--root requires a directory}
       shift 2
+      ;;
+    --user)
+      TARGET_USER=${2:?--user requires a username}
+      [[ "$TARGET_USER" =~ $USERNAME_PATTERN ]] || die "invalid --user: '$TARGET_USER'"
+      shift 2
+      ;;
+    --no-autologin)
+      NO_AUTOLOGIN=1
+      shift
       ;;
     --dry-run)
       DRY_RUN=1
@@ -81,30 +95,73 @@ UWSM_ENV_DEST="$ROOT/etc/xdg/uwsm/env.d/90-omarchy-multiuser"
 PROFILE_ENV_DEST="$ROOT/etc/profile.d/99-omarchy-multiuser.sh"
 SKEL_PLUGIN_DEST="$ROOT/etc/skel/.config/omarchy/plugins/layolayo.multiuser"
 
-# Step 1: Restore stock /etc/greetd/config.toml
-if [[ -f "$BACKUP_DIR/greetd-config.toml.orig" ]]; then
-  if [[ -f "$BACKUP_DIR/greetd-config.toml.sha256" ]] && (( DRY_RUN == 0 )); then
-    expected=$(cat "$BACKUP_DIR/greetd-config.toml.sha256")
-    actual=$(sha256sum "$BACKUP_DIR/greetd-config.toml.orig" | awk '{print $1}')
-    [[ "$expected" == "$actual" ]] || die "backup checksum mismatch for $BACKUP_DIR/greetd-config.toml.orig"
+resolve_single_user() {
+  if [[ -n "$TARGET_USER" ]]; then
+    printf '%s\n' "$TARGET_USER"
+    return 0
   fi
-  log "Restoring stock $GREETD_CONF from backup"
-  run install -d -m 755 "$(dirname "$GREETD_CONF")"
-  run cp -p "$BACKUP_DIR/greetd-config.toml.orig" "$GREETD_CONF"
-elif [[ -f "$BACKUP_DIR/greetd-config.absent" ]]; then
-  log "Removing $GREETD_CONF (was absent before roll-in)"
-  run rm -f "$GREETD_CONF"
-else
-  log "No backup found at $BACKUP_DIR; attempting fallback via omarchy-system-login"
-  if command -v omarchy-system-login >/dev/null 2>&1; then
+  if [[ -z "$ROOT" && -n "${SUDO_USER:-}" && "$SUDO_USER" != "root" && "$SUDO_USER" =~ $USERNAME_PATTERN ]]; then
+    printf '%s\n' "$SUDO_USER"
+    return 0
+  fi
+  if [[ -n "$ROOT" && -f "$ROOT/etc/passwd" ]]; then
+    awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ && $7 != "" { print $1; exit }' "$ROOT/etc/passwd"
+  elif [[ -z "$ROOT" ]]; then
+    getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $7 !~ /(nologin|false)$/ && $7 != "" { print $1; exit }'
+  fi
+}
+
+restore_single_user_login() {
+  local user
+  user=$(resolve_single_user || true)
+  command -v omarchy-system-login >/dev/null 2>&1 || die "omarchy-system-login is unavailable"
+  if [[ -n "$user" ]]; then
+    if (( NO_AUTOLOGIN )); then
+      log "Restoring single-user greetd login for '$user' without autologin"
+      if [[ -n "$ROOT" ]]; then
+        run omarchy-system-login --root "$ROOT" "$user"
+      else
+        run omarchy-system-login "$user"
+      fi
+    else
+      log "Restoring single-user autologin for '$user' via omarchy-system-login"
+      if [[ -n "$ROOT" ]]; then
+        run omarchy-system-login --root "$ROOT" "$user" --autologin
+      else
+        run omarchy-system-login "$user" --autologin
+      fi
+    fi
+  else
+    log "No human account found; resetting greetd via omarchy-system-login --reset"
     if [[ -n "$ROOT" ]]; then
       run omarchy-system-login --root "$ROOT" --reset
     else
       run omarchy-system-login --reset
     fi
-  else
-    die "no backup found and omarchy-system-login is unavailable"
   fi
+}
+
+# Step 1: Restore stock single-user /etc/greetd/config.toml
+if [[ -z "$TARGET_USER" && -f "$BACKUP_DIR/greetd-config.toml.orig" ]]; then
+  if [[ -f "$BACKUP_DIR/greetd-config.toml.sha256" ]] && (( DRY_RUN == 0 )); then
+    expected=$(cat "$BACKUP_DIR/greetd-config.toml.sha256")
+    actual=$(sha256sum "$BACKUP_DIR/greetd-config.toml.orig" | awk '{print $1}')
+    [[ "$expected" == "$actual" ]] || die "backup checksum mismatch for $BACKUP_DIR/greetd-config.toml.orig"
+  fi
+  if (( NO_AUTOLOGIN == 0 )) && ! grep -q '^\[initial_session\]' "$BACKUP_DIR/greetd-config.toml.orig" && command -v omarchy-system-login >/dev/null 2>&1 && [[ -n "$(resolve_single_user || true)" ]]; then
+    log "Backup $BACKUP_DIR/greetd-config.toml.orig lacks [initial_session]; restoring single-user autologin instead"
+    restore_single_user_login
+  else
+    log "Restoring stock $GREETD_CONF from backup"
+    run install -d -m 755 "$(dirname "$GREETD_CONF")"
+    run cp -p "$BACKUP_DIR/greetd-config.toml.orig" "$GREETD_CONF"
+  fi
+elif [[ -z "$TARGET_USER" && -f "$BACKUP_DIR/greetd-config.absent" ]]; then
+  log "Removing $GREETD_CONF (was absent before roll-in)"
+  run rm -f "$GREETD_CONF"
+else
+  log "Restoring single-user $GREETD_CONF via omarchy-system-login"
+  restore_single_user_login
 fi
 
 # Step 2: Unpin and remove Switch User plugin + bashrc guard from existing human users
